@@ -1,0 +1,69 @@
+# Merekam video Reels dari desa 3D lalu mengirimnya ke bot Telegram untuk disetujui.
+# Jalankan dari tab Actions → "Rekam video" → Run workflow → isi nama rencana (misalnya 001-asal-usul).
+name: Rekam video
+
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: 'Nama rencana video (berkas di web/rekam/rencana tanpa .json)'
+        required: true
+        default: '001-asal-usul'
+  repository_dispatch:
+    types: [rekam]
+
+permissions:
+  contents: read
+
+jobs:
+  rekam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: web
+    env:
+      VIDEO: ${{ github.event.inputs.video || github.event.client_payload.video }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Pasang bahan
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji fonts-nunito >/dev/null || sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji >/dev/null
+          npm ci
+          npx playwright install --with-deps chromium
+          pip install -q faster-whisper   # untuk memotong suara Mbah per kalimat bila dibuat di sini
+      - name: Periksa nama rencana
+        run: |
+          case "$VIDEO" in (*[!A-Za-z0-9_-]*|'') echo "Nama rencana tidak sah"; exit 1;; esac
+          test -f "rekam/rencana/$VIDEO.json"
+      - name: Rekam
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node rekam/rekam.mjs "rekam/rencana/$VIDEO.json" "rekam/hasil/$VIDEO.mp4"
+      - name: Simpan hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.VIDEO }}
+          path: web/rekam/hasil/${{ env.VIDEO }}.mp4
+          retention-days: 14
+      - name: Kirim ke Telegram
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          PEMILIK_TELEGRAM: ${{ secrets.PEMILIK_TELEGRAM }}
+        run: |
+          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$PEMILIK_TELEGRAM" ]; then echo "Secret Telegram belum diisi, video hanya disimpan di Artifacts."; exit 0; fi
+          JUDUL=$(jq -r '.judul' "rekam/rencana/$VIDEO.json")
+          CAPTION=$(jq -r '.caption // ""' "rekam/rencana/$VIDEO.json")
+          TEKS=$(printf '🎬 Video siap: %s\n\nCaption:\n%s' "$JUDUL" "$CAPTION" | cut -c1-1000)
+          curl -sS --fail-with-body "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendVideo" \
+            --form-string "chat_id=$PEMILIK_TELEGRAM" \
+            --form-string "caption=$TEKS" \
+            --form-string "supports_streaming=true" \
+            -F "video=@rekam/hasil/$VIDEO.mp4" > /dev/null
+          echo "Terkirim ke Telegram."
