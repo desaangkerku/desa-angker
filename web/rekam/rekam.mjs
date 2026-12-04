@@ -2,9 +2,9 @@
 //   node rekam/rekam.mjs rekam/rencana/001-guling-jemuran.json [hasil.mp4]
 // Membuka rekam.html di Chromium tanpa layar, menjalankan waktu halaman gambar demi gambar (30 per detik),
 // memotret tiap gambar, lalu menggabungkannya dengan musik buatan sendiri menjadi MP4 1080x1920 untuk Reels.
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, basename, resolve } from 'node:path';
+import { join, basename, resolve, dirname } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -19,6 +19,7 @@ if (!berkasRencana) {
 }
 const rencana = JSON.parse(readFileSync(berkasRencana, 'utf8'));
 const hasil = resolve(keluar ?? `rekam/hasil/${basename(berkasRencana, '.json')}.mp4`);
+mkdirSync(dirname(hasil), { recursive: true }); // folder hasil tidak ikut di GitHub (diabaikan .gitignore)
 const sementara = mkdtempSync(join(tmpdir(), 'desa-rekam-'));
 const musik = join(sementara, 'musik.wav');
 // Narasi dulu: adegan bisa memanjang mengikuti suara Mbah, baru musik dibuat sesuai lama akhirnya
