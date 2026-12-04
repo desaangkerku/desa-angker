@@ -1,0 +1,82 @@
+{
+  "nama": "Desa Angker",
+  "handle": "desa_angker.ku",
+  "day": 1,
+  "diperbarui": "2026-12-02",
+  "penghuniGaib": 1,
+  "hariMenujuPenggusuran": 30,
+  "tingkatAngker": 3,
+  "manusiaKabur": 0,
+  "pengumuman": [
+    {
+      "tanggal": "2026-12-02",
+      "judul": "Desa ini mau digusur",
+      "isi": "Developer PT Griya Mulus Sejahtera mau mengubah desa ini jadi perumahan dalam 30 hari. Bantu Mbah Kunci dan Ocong bikin desa makin angker. Follow @desa_angker.ku supaya jadi arwah penghuni, lalu komen spot angker apa yang harus dipasang besok."
+    },
+    {
+      "tanggal": "2026-12-02",
+      "judul": "Cara bikin Kartu Arwah",
+      "isi": "Follow @desa_angker.ku, lalu kirim DM berisi MASUK. Mbah Kunci membalas dengan link pribadi untuk bikin kartumu. Kami tidak pernah meminta password Instagram kamu."
+    }
+  ],
+  "spots": [
+    {
+      "id": "gerbang",
+      "nama": "Gerbang Desa",
+      "day": 0,
+      "usulan": "Sudah ada sejak dulu",
+      "tipe": "gerbang",
+      "x": 0,
+      "z": 9,
+      "blok": "beringin"
+    },
+    {
+      "id": "spanduk",
+      "nama": "Spanduk Proyek",
+      "day": 0,
+      "usulan": "Dipasang developer",
+      "tipe": "spanduk",
+      "x": 4,
+      "z": 11,
+      "blok": "beringin"
+    },
+    {
+      "id": "rumah-kosong",
+      "nama": "Rumah Kosong",
+      "day": 0,
+      "usulan": "Sudah ada sejak dulu",
+      "tipe": "rumah",
+      "x": -6,
+      "z": 2,
+      "blok": "rawa"
+    },
+    {
+      "id": "lentera",
+      "nama": "Lentera Pohon",
+      "day": 1,
+      "usulan": "Inisiatif Mbah Kunci",
+      "tipe": "lentera",
+      "x": 3,
+      "z": 3,
+      "blok": "beringin"
+    }
+  ],
+  "rencana": [
+    { "nama": "Sumur Tua", "tipe": "sumur", "catatan": "Usulan favorit Ocong" },
+    { "nama": "Pohon Beringin Besar", "tipe": "beringin", "catatan": "Menunggu komen" },
+    { "nama": "Makam Tua", "tipe": "makam", "catatan": "Menunggu komen" }
+  ],
+  "blok": [
+    { "id": "beringin", "nama": "Blok Beringin", "penghuni": 1, "mingguIni": 1, "kuncen": "Ocong" },
+    { "id": "sumur", "nama": "Blok Sumur", "penghuni": 0, "mingguIni": 0, "kuncen": null },
+    { "id": "rawa", "nama": "Blok Rawa", "penghuni": 0, "mingguIni": 0, "kuncen": null }
+  ],
+  "pasukan": {
+    "pocong": 1,
+    "kuntilanak": 0,
+    "tuyul": 0,
+    "genderuwo": 0,
+    "jelangkung": 0,
+    "banaspati": 0
+  }
+}

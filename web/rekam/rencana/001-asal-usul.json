@@ -1,0 +1,89 @@
+{
+  "judul": "Asal-usul Desa Angker",
+  "jam": 20.5,
+  "warga": 8,
+  "caption": "Desa ini sebentar lagi hilang dari peta 🥀\n\nDulu ramai, lalu ditinggal warganya. Yang bertahan cuma Mbah Kunci dan para arwah. Sekarang PT Griya Mulus mau ratakan semuanya buat perumahan, tinggal 30 hari lagi.\n\nSatu-satunya cara: bikin desa ini terlalu angker buat dibangun. Mau bantu? Komen ARWAH 👻\n\n#desaangker #ceritahoror #hororlucu",
+  "adegan": [
+    {
+      "detik": 3.5,
+      "kamera": "desa",
+      "teks": "Desa ini sebentar lagi\n*hilang* dari peta.",
+      "gaya": "besar",
+      "suara": "Cu... desa ini, sebentar lagi hilang dari peta."
+    },
+    {
+      "detik": 4.5,
+      "kamera": "gerbang",
+      "teks": "Dulu, Desa Angker cuma\ndesa biasa yang *ramai.*",
+      "suara": "Dulu, Desa Angker itu cuma desa biasa. Ramai sekali."
+    },
+    {
+      "detik": 4.5,
+      "kamera": "rumah",
+      "teks": "Lalu satu per satu warganya\npindah ke kota.\nRumahnya ditinggal *kosong.*",
+      "suara": "Lalu, satu per satu warganya pindah ke kota. Rumahnya ditinggal kosong."
+    },
+    {
+      "detik": 5,
+      "kamera": "mbah",
+      "teks": "Yang bertahan cuma\n*Mbah* *Kunci,* juru kunci desa…",
+      "suara": "Yang bertahan cuma Mbah. Juru kunci desa ini."
+    },
+    {
+      "detik": 4,
+      "kamera": "kuburan",
+      "teks": "…dan para *arwah*\nyang nggak pernah pergi.",
+      "suara": "Dan para arwah... yang nggak pernah pergi."
+    },
+    {
+      "detik": 5,
+      "kamera": "spanduk",
+      "teks": "Sekarang PT *Griya* *Mulus*\nmau bangun perumahan di sini.\nTinggal *30* *hari* lagi.",
+      "suara": "Sekarang, PT Griya Mulus mau bangun perumahan di sini. Tinggal tiga puluh hari lagi."
+    },
+    {
+      "detik": 4.5,
+      "kamera": "kuburan2",
+      "teks": "Kuburan bakal *diratakan.*\nPohon *ditebang.*\nRumah *dibongkar.*",
+      "suara": "Kuburan bakal diratakan. Pohon ditebang. Rumah dibongkar."
+    },
+    {
+      "detik": 4.5,
+      "kamera": "ocong",
+      "teks": "Para arwah nggak punya\ntempat *pulang* lagi.",
+      "ucap": {
+        "siapa": "ocong",
+        "teks": "terus aku tinggal di mana… 🥺",
+        "jeda": 0.8
+      },
+      "suara": "Para arwah, nggak punya tempat pulang lagi."
+    },
+    {
+      "detik": 3,
+      "kamera": "danau",
+      "teks": "Kecuali…",
+      "gaya": "besar",
+      "suara": "Kecuali..."
+    },
+    {
+      "detik": 4.5,
+      "kamera": "desa",
+      "teks": "desa ini jadi\nTERLALU ANGKER\nbuat dibangun.",
+      "gaya": "besar",
+      "suara": "desa ini jadi terlalu angker, buat dibangun!"
+    },
+    {
+      "detik": 5,
+      "kamera": "mbah",
+      "teks": "Mbah butuh lebih banyak *arwah.*\nMakin banyak arwah, makin *serem.*\nMakin serem, makin *aman.*",
+      "suara": "Mbah butuh lebih banyak arwah. Makin banyak arwah, makin serem. Makin serem, makin aman."
+    },
+    {
+      "detik": 4.5,
+      "kamera": "akhir",
+      "teks": "Mau jadi arwah\npenjaga desa?\n\nKomen ARWAH 👻",
+      "gaya": "akhir",
+      "suara": "Mau jadi arwah penjaga desa? Komen, arwah, ya Cu."
+    }
+  ]
+}

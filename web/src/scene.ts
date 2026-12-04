@@ -1,0 +1,1016 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import type { Spot, SpotTipe } from './types';
+import { type HantuId } from './hantu';
+import type { Penghuni } from './penghuni';
+import { bahanBiasa, bahanTerang, ringan } from './ringan';
+import { buatAlam, DANAU, KUBURAN, RAMBU, terpakai } from './alam';
+import { buatArwah, samaranArwah } from './arwah';
+import { tulisan } from './papan';
+import type { Acara } from './acara';
+import { MANUSIA_SALJU, POHON_NATAL, SPANDUK_TAHUN, buatDekorasi } from './dekorasi';
+import { BAMBU, BUKIT, LUAS, POS, SAWAH, buatPinggiran } from './pinggiran';
+import { buatHewan } from './hewan';
+import { suasana } from './langit';
+import { buatSamaran, samaranOcong, type Samaran } from './samaran';
+import { pasangTakut } from './takut';
+import { faseDari } from './waktu';
+import { buatHantu, buatMbahKunci, buatOcong, buatPakBono, type ModelHantu } from './hantu3d';
+
+const COL = {
+  sky: 0x0b1620,
+  ground: 0x2a4436,
+  path: 0x5a4c38,
+  leaf: 0x1f3a2c,
+  leafDark: 0x1d3a2b,
+  trunk: 0x3b2a1e,
+  wood: 0x5a4331,
+  woodDark: 0x3e2d21,
+  stone: 0x55606a,
+  glow: 0xffc46b,
+};
+
+const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
+  new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95, ...extra });
+
+export interface DesaScene {
+  focusSpot: (id: string) => void;
+  /** tombol kamera di peta: zoom dekat, zoom jauh, kembali ke tengah desa */
+  kamera: (aksi: 'dekat' | 'jauh' | 'pusat') => void;
+  /** dipanggil saat pengunjung mulai menggerakkan kamera */
+  onGeser: (cb: () => void) => void;
+  /** wujud kosong = belum memilih, tampil sebagai roh kabut sesuai level */
+  addArwah: (label: string, wujud?: HantuId | null, level?: 1 | 2, status?: string | null) => void;
+  /** jam WIB desimal: mengatur langit, cahaya, dan siapa yang muncul */
+  setWaktu: (jam: number) => void;
+  posisi: () => { x: number; z: number };
+  /** penghuni lain: yang online di posisi aslinya, yang offline berjalan sendiri */
+  setLain: (daftar: Penghuni[]) => void;
+  /** arwah diketuk: penghuni, atau null untuk arwah milik pengunjung sendiri */
+  onPilih: (cb: (p: Penghuni | null) => void) => void;
+  gerakLain: (id: string, x: number, z: number) => void;
+  /** mode jalan: kamera mengikuti arwah pengunjung */
+  setJalan: (aktif: boolean) => void;
+  /** menakuti Pak Bono; false bila ia tidak ada atau masih ketakutan */
+  takuti: () => boolean;
+  /** arah jalan relatif kamera, masing-masing -1..1 (y positif = maju) */
+  setGerak: (x: number, y: number, lari?: boolean) => void;
+  /** dipanggil saat benda/tokoh terdekat berganti: id spot, 'mbah', 'ocong', 'bono', 'kucing', 'danau', 'kuburan', 'jalanraya', 'sawah', 'bambu', 'pos', 'pohonnatal', 'manusiasalju', 'spanduktahun', atau null */
+  onDekat: (cb: (id: string | null) => void) => void;
+  /** gelembung obrolan sebentar di atas arwah: id penghuni, 'saya', 'ocong', atau 'mbah' */
+  ucap: (id: string, teks: string) => void;
+  /** hiasan acara (Natal, Tahun Baru) */
+  setAcara: (a: Acara) => void;
+  /** dipanggil tiap kembang api meledak */
+  onLetus: (cb: () => void) => void;
+  /** mode rekam video: kamera diatur tiap gambar oleh fungsi ini; null = kembali ke kendali biasa */
+  sutradara: (fn: Sutradara | null) => void;
+}
+
+/** Posisi tokoh yang bisa disorot kamera saat merekam video. */
+export interface Tokoh { ocong: THREE.Vector3; mbah: THREE.Vector3; bono: THREE.Vector3; jemuran: THREE.Vector3 }
+export type Sutradara = (t: number, dt: number, kamera: THREE.PerspectiveCamera, target: THREE.Vector3, tokoh: Tokoh) => void;
+
+export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  container.appendChild(renderer.domElement);
+
+  const labelRenderer = new CSS2DRenderer();
+  labelRenderer.domElement.className = 'label-layer';
+  container.appendChild(labelRenderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(COL.sky);
+
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
+  camera.position.set(17.5, 19, 30);
+
+  const controls = new OrbitControls(camera, labelRenderer.domElement);
+  controls.target.set(1.5, 0, 6.5);
+  controls.enableDamping = true;
+  controls.minDistance = 8;
+  controls.maxPolarAngle = Math.PI * 0.44;
+  controls.screenSpacePanning = false; // panning slides over the ground
+  /** Map: drag moves the view, right button or two fingers rotate. Walk mode: drag looks around the ghost. */
+  const aturKontrol = (jalan: boolean) => {
+    controls.enablePan = !jalan;
+    controls.maxDistance = jalan ? 34 : 90;
+    controls.mouseButtons = jalan
+      ? { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
+      : { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    controls.touches = jalan ? { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE } : { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  };
+  aturKontrol(false);
+
+  // Lights: dim blue moonlight + warm lantern glows.
+  const hemi = new THREE.HemisphereLight(0x8fb0d8, 0x1a2a20, 1.25);
+  scene.add(hemi);
+  const moonLight = new THREE.DirectionalLight(0xb8d0ff, 1.8);
+  moonLight.position.set(-20, 30, -10);
+  moonLight.castShadow = true;
+  moonLight.shadow.mapSize.set(1024, 1024);
+  Object.assign(moonLight.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30 });
+  scene.add(moonLight, moonLight.target);
+  /** arah cahaya dari titik yang sedang dilihat, supaya bayangan ada di seluruh peta */
+  const arahCahaya = new THREE.Vector3(-20, 30, -10);
+
+  // Moon
+  const moon = new THREE.Mesh(
+    new THREE.SphereGeometry(4, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xf3edd2 }),
+  );
+  moon.position.set(-45, 40, -80);
+  scene.add(moon);
+
+  // Ground + hills
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(170, 72), mat(COL.ground));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 30), mat(COL.path));
+  path.rotation.x = -Math.PI / 2;
+  path.position.set(0, 0.01, 2);
+  path.receiveShadow = true;
+  scene.add(path);
+
+  // Hills; the middle one has a flat top where Pak Bono parks his bulldozer
+  const bukitMat = mat(0x1a2a24);
+  for (const [x, z, r, h, atas] of BUKIT) {
+    const hill = new THREE.Mesh(new THREE.CylinderGeometry(atas, r, h, 9), bukitMat);
+    hill.position.set(x, h / 2 - 0.5, z);
+    scene.add(hill);
+  }
+
+  // Bulldozer waiting on the hill: the deadline, always visible.
+  const dozer = new THREE.Group();
+  const bagian = (geo: THREE.BufferGeometry, warna: number, x: number, y: number, z: number, rz = 0) => {
+    const o = new THREE.Mesh(geo, mat(warna));
+    o.position.set(x, y, z);
+    o.rotation.z = rz;
+    dozer.add(o);
+  };
+  for (const s of [-1, 1]) {
+    bagian(new THREE.BoxGeometry(1.8, 0.56, 0.4), 0x2b2b2b, 0, 0.28, s * 0.62);
+    for (const e of [-1, 1]) {
+      const roda = new THREE.CylinderGeometry(0.28, 0.28, 0.4, 14).rotateX(Math.PI / 2);
+      bagian(roda, 0x2b2b2b, e * 0.9, 0.28, s * 0.62);
+    }
+    bagian(new THREE.BoxGeometry(1, 0.12, 0.1), 0xb8871c, 1.1, 0.42, s * 0.62);
+  }
+  bagian(new THREE.BoxGeometry(1.9, 0.6, 0.95), 0xe0a826, 0.1, 0.8, 0);
+  bagian(new THREE.BoxGeometry(0.8, 0.85, 0.95), 0x9fc4d4, -0.4, 1.5, 0);
+  bagian(new THREE.BoxGeometry(1, 0.12, 1.15), 0xe0a826, -0.4, 1.98, 0);
+  bagian(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8), 0x333333, 0.6, 1.35, 0.25);
+  bagian(new THREE.BoxGeometry(0.14, 0.9, 2), 0x8a9196, 1.65, 0.5, 0, 0.12);
+  dozer.position.set(10.5, 10.5, -42.5); // hill top = 11 - 0.5
+  dozer.rotation.y = -1.1;
+  dozer.scale.setScalar(1.5);
+  scene.add(dozer);
+
+  // Scattered trees (deterministic so the map looks the same every visit)
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  /** Circles the visitor cannot walk through. */
+  const rintangan: { x: number; z: number; r: number }[] = [];
+  /** Things that fade out while they block the view of the visitor's ghost in walk mode. */
+  const penghalang: { g: THREE.Group; r: number; tinggi: number; kini: number; tuju: number; bahan: THREE.Material[] }[] = [];
+  const pohon: { x: number; z: number }[] = [];
+  const bisaPudar = (g: THREE.Group) => {
+    const kotak = new THREE.Box3().setFromObject(g), bahan = new Set<THREE.Material>();
+    g.traverse(o => { if ((o as THREE.Mesh).isMesh) bahan.add((o as THREE.Mesh).material as THREE.Material); });
+    penghalang.push({ g, r: (kotak.max.x - kotak.min.x) / 2 + 0.5, tinggi: kotak.max.y, kini: 1, tuju: 1, bahan: [...bahan] });
+  };
+  function animasiPudar(dt: number) {
+    for (const o of penghalang) {
+      if (o.kini === o.tuju) continue;
+      const penuh = o.kini === 1;
+      o.kini += (o.tuju - o.kini) * Math.min(1, dt * 7);
+      if (Math.abs(o.tuju - o.kini) < 0.01) o.kini = o.tuju;
+      for (const b of o.bahan) {
+        b.opacity = o.kini;
+        if (penuh !== (o.kini === 1)) { // entering or leaving the see-through state
+          b.transparent = o.kini < 1;
+          b.depthWrite = o.kini === 1;
+          b.needsUpdate = true;
+        }
+      }
+    }
+  }
+  for (let i = 0; i < 70; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = 15 + rand() * 30;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (Math.hypot(x - 16, z - 24) < 16) continue; // keep the default camera view clear
+    if (terpakai(x, z, 1)) { rand(); rand(); continue; } // road, lake, graves; burn the numbers so other trees stay put
+    bisaPudar(addTree(scene, x, z, 0.8 + rand() * 0.9, rand() > 0.5));
+    if (Math.hypot(x, z) < 27) pohon.push({ x, z });
+    rintangan.push({ x, z, r: 0.9 });
+  }
+  for (const [x, z] of [[-3, -4], [6, -2], [-9, 7], [-8, -6]]) {
+    bisaPudar(addTree(scene, x, z, 1, true));
+    pohon.push({ x, z });
+    rintangan.push({ x, z, r: 0.8 });
+  }
+
+  const alam = buatAlam();
+  scene.add(alam.group);
+  rintangan.push(...alam.rintangan);
+  alam.tinggi.forEach(bisaPudar);
+
+  const dekorasi = buatDekorasi();
+  scene.add(dekorasi.natal, dekorasi.tahun, dekorasi.api, dekorasi.kilat);
+  let acara: Acara = { natal: false, tahunBaru: null, kembangApi: 0, kabar: null };
+  let rintanganAcara: { x: number; z: number; r: number }[] = [];
+  let letusCb = () => {};
+
+  const pinggiran = buatPinggiran();
+  scene.add(pinggiran.group);
+  rintangan.push(...pinggiran.rintangan);
+  pinggiran.tinggi.forEach(bisaPudar);
+
+  // Spots from data
+  const labelEls = new Map<string, HTMLElement>();
+  const spotPos = new Map<string, THREE.Vector3>();
+  for (const s of spots) {
+    const g = buildSpot(s.tipe);
+    g.position.set(s.x, 0, s.z);
+    g.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(g);
+    bisaPudar(g);
+
+    const el = document.createElement('div');
+    el.className = 'spot-label' + (s.day > 0 ? ' is-new' : '');
+    el.innerHTML = `<span class="spot-icon">${ICON[s.tipe]}</span>${escapeHtml(s.nama)}`;
+    el.dataset.spot = s.id;
+    const label = new CSS2DObject(el);
+    label.position.set(0, LABEL_H[s.tipe], 0);
+    g.add(label);
+    labelEls.set(s.id, el);
+    spotPos.set(s.id, new THREE.Vector3(s.x, 0, s.z));
+    for (const [dx, r] of TUBUH[s.tipe]) rintangan.push({ x: s.x + dx, z: s.z, r });
+  }
+
+  // Mbah Kunci greets visitors inside the gate
+  const mbah = buatMbahKunci();
+  mbah.group.position.set(7.4, 0, 9.4);
+  mbah.group.rotation.y = 0.6;
+  mbah.group.scale.setScalar(1.15);
+  const mbahLabel = document.createElement('div');
+  mbahLabel.className = 'name-label mbah';
+  mbahLabel.textContent = 'Mbah Kunci';
+  const mbahTag = new CSS2DObject(mbahLabel);
+  mbahTag.position.set(0, 2.65, 0);
+  mbah.group.add(mbahTag, lampuWajah());
+  scene.add(mbah.group);
+
+  // Daytime cast: Pak Bono surveys while Ocong pretends to be a bolster on the clothesline
+  const bono = buatPakBono();
+  bono.group.scale.setScalar(1.1);
+  const bonoLabel = document.createElement('div');
+  bonoLabel.className = 'name-label bono';
+  const bonoTag = new CSS2DObject(bonoLabel);
+  bonoTag.position.set(0, 2.75, 0);
+  bono.group.add(bonoTag);
+  scene.add(bono.group);
+  const UCAPAN = ['Pak Bono\n“Lahan kosong. Aman.”', 'Pak Bono\n“Kok ada yang lihatin?”', 'Pak Bono\n“Itu guling siapa?”', 'Pak Bono\n“Saya nggak takut.”'];
+  const ruteBono = [new THREE.Vector3(8, 0, 15), new THREE.Vector3(11.5, 0, 11.5), new THREE.Vector3(12, 0, 14.8), new THREE.Vector3(9.5, 0, 13)];
+
+  const jemuran = samaranOcong();
+  jemuran.group.position.set(3.4, 0, 5.8);
+  jemuran.group.rotation.y = 0.65;
+  const jemuranLabel = document.createElement('div');
+  jemuranLabel.className = 'name-label ocong';
+  jemuranLabel.textContent = 'Guling biasa';
+  const jemuranTag = new CSS2DObject(jemuranLabel);
+  jemuranTag.position.set(0, jemuran.tinggi, 0);
+  jemuran.group.add(jemuranTag);
+  scene.add(jemuran.group);
+
+  // Ocong
+  const ocongModel = buatOcong();
+  const ocong = ocongModel.group;
+  scene.add(ocong);
+  ocong.add(lampuWajah());
+  const ocongLabel = document.createElement('div');
+  ocongLabel.className = 'name-label ocong';
+  ocongLabel.textContent = 'Ocong';
+  const ocongTag = new CSS2DObject(ocongLabel);
+  ocongTag.position.set(0, 3.15, 0);
+  ocong.add(ocongTag);
+
+  // Fireflies / wisps
+  const wispGeo = new THREE.BufferGeometry();
+  const N = 90;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3] = (rand() - 0.5) * 50;
+    pos[i * 3 + 1] = 0.5 + rand() * 4;
+    pos[i * 3 + 2] = (rand() - 0.5) * 50;
+  }
+  wispGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const wispMat = new THREE.PointsMaterial({ color: 0xb9f5d0, size: 0.18, transparent: true, opacity: 0.8 });
+  const wisps = new THREE.Points(wispGeo, wispMat);
+  scene.add(wisps);
+
+  // Arwah (viewer's own ghost once they have a Kartu Arwah)
+  const arwahGroup = new THREE.Group();
+  arwahGroup.position.set(6.5 + Math.random() * 4, 0, 1.5 + Math.random() * 5); // spread out so visitors don't stack
+  arwahGroup.rotation.y = 0.55; // face the default camera
+  scene.add(arwahGroup);
+
+  let waktuBono = 0; // his rounds pause while he is busy being scared
+  const takut = pasangTakut({
+    scene, bono, arwah: arwahGroup, tag: bonoTag, pohon,
+    mbah: () => mbah.group.position,
+    tampak: p => {
+      const v = new THREE.Vector3(p.x, 1.2, p.z).project(camera);
+      return v.z < 1 && Math.abs(v.x) < 0.8 && v.y > -0.45 && v.y < 0.75; // clear of the buttons and the board
+    },
+    kata: teks => { bonoLabel.textContent = `Pak Bono\n“${teks}”`; },
+    rintangan: () => [...rintangan, ...rintanganAcara, { x: mbah.group.position.x, z: mbah.group.position.z, r: 1.2 }, { x: jemuran.group.position.x, z: jemuran.group.position.z, r: 2 }],
+  });
+
+  const hewan = buatHewan();
+  scene.add(hewan.group);
+
+  // Other residents: online ones mirror their owner, offline ones stroll by themselves
+  const lainGroup = new THREE.Group();
+  scene.add(lainGroup);
+  interface Lain {
+    data: Penghuni; g: THREE.Group; tubuh: THREE.Group; tujuan: THREE.Vector3; fase: number; el: HTMLElement;
+    rute: Rute | null;
+  }
+  const lain = new Map<string, Lain>();
+  const titikSpot = spots.map(s => ({ x: s.x, z: s.z, r: 1.5 }));
+  const bebas = (ax: number, az: number, bx: number, bz: number) => [...rintangan, ...titikSpot, { x: 7.4, z: 9.4, r: 1.2 }].every(o => {
+    const dx = bx - ax, dz = bz - az, f = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(ax + dx * f - o.x, az + dz * f - o.z) > o.r + 0.7;
+  });
+  const hapusLabel = (g: THREE.Object3D) => g.traverse(x => { if (x instanceof CSS2DObject) x.element.remove(); });
+  function rakitLain(o: Lain) {
+    hapusLabel(o.g);
+    o.g.clear();
+    o.tubuh = new THREE.Group();
+    const r = ringan(o.data.wujud ?? (o.data.level === 2 ? 'arwah2' : 'arwah1'), !!siang);
+    for (const [geo, bahan] of [[r.biasa, bahanBiasa], [r.terang, bahanTerang]] as const) if (geo) o.tubuh.add(new THREE.Mesh(geo, bahan)); // arwah tidak punya bayangan
+    o.el = document.createElement('div');
+    isiLabelLain(o);
+    const tag = new CSS2DObject(o.el);
+    tag.position.y = r.tinggi;
+    o.g.add(o.tubuh, tag);
+    urutLagi = 0;
+  }
+  function isiLabelLain(o: Lain) {
+    const { data } = o;
+    o.el.className = 'name-label lain';
+    o.el.dataset.arwah = data.id;
+    isiLabel(o.el, data.label, data.status, data.online);
+  }
+  /** Only the ghosts nearest the view centre get a name and a bubble. */
+  let urutLagi = 0;
+  function urutkanLain(t: number) {
+    if (t < urutLagi) return;
+    urutLagi = t + 0.4;
+    const semua = [...lain.values()];
+    semua.sort((a, b) => a.g.position.distanceToSquared(controls.target) - b.g.position.distanceToSquared(controls.target));
+    const jauh = camera.position.distanceTo(controls.target) > 50; // zoomed out: fewer names, so they do not pile up
+    let gelembung = 0;
+    semua.forEach((o, i) => {
+      o.el.classList.toggle('jauh', i >= (jauh ? 8 : 16));
+      o.el.classList.toggle('bisu', !o.data.status || ++gelembung > (jauh ? 3 : 6));
+    });
+  }
+  /** Arwah offline yang berpapasan saling memberi jarak, supaya tidak menumpuk di satu titik. */
+  const JARAK_MIN = 1.8;
+  function jagaJarak(o: Lain) {
+    let gx = 0, gz = 0;
+    for (const b of lain.values()) {
+      if (b === o) continue;
+      const dx = o.tujuan.x - b.g.position.x, dz = o.tujuan.z - b.g.position.z, d = Math.hypot(dx, dz);
+      if (d >= JARAK_MIN) continue;
+      const arah = d > 0.01 ? Math.atan2(dz, dx) : acakDari(o.data.id)() * Math.PI * 2; // tepat bertumpuk: arah tetap per arwah
+      gx += Math.cos(arah) * (JARAK_MIN - d);
+      gz += Math.sin(arah) * (JARAK_MIN - d);
+    }
+    o.tujuan.x += gx;
+    o.tujuan.z += gz;
+  }
+  function animasiLain(t: number, dt: number) {
+    const kini = Date.now() / 1000;
+    for (const o of lain.values()) {
+      // Siang hari arwah offline sedang menyamar, jadi diam di tempat yang sama untuk semua orang (titik rute di awal blok 6 jam).
+      const melangkah = !!o.rute && posisiRute(o.rute, siang ? Math.floor(kini / 21600) * 21600 : kini, o.tujuan) && !siang;
+      if (o.rute) jagaJarak(o);
+      const p = o.g.position, dx = o.tujuan.x - p.x, dz = o.tujuan.z - p.z, d = Math.hypot(dx, dz);
+      const jalan = d > 0.05 || melangkah;
+      if (d > 0.001) {
+        const v = Math.min(d, Math.max(4.6, d * 1.5) * dt);
+        p.x += (dx / d) * v;
+        p.z += (dz / d) * v;
+        const arah = Math.atan2(dx, dz), r = o.g.rotation.y;
+        if (jalan) o.g.rotation.y += Math.atan2(Math.sin(arah - r), Math.cos(arah - r)) * Math.min(1, dt * (o.rute ? 4 : 8));
+      }
+      const diam = siang; // disguises hold still
+      o.tubuh.position.y = jalan ? Math.abs(Math.sin(t * (o.rute ? 4 : 8) + o.fase)) * 0.2 : diam ? 0 : (Math.sin(t * 1.8 + o.fase) + 1) * 0.05;
+      o.tubuh.rotation.z = diam && !jalan ? 0 : Math.sin(t * 1.4 + o.fase) * 0.04;
+    }
+  }
+
+  // Tapping a ghost or its label. OrbitControls captures the pointer, so the label is remembered at pointerdown.
+  let pilihCb: (p: Penghuni | null) => void = () => {};
+  let tekan: { x: number; y: number; t: number; label: HTMLElement | null } | null = null;
+  labelRenderer.domElement.addEventListener('pointerdown', e => {
+    tekan = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, t: e.timeStamp, label: (e.target as HTMLElement).closest<HTMLElement>('[data-arwah]') } : null;
+  });
+  labelRenderer.domElement.addEventListener('pointerup', e => {
+    const awal = tekan;
+    tekan = null;
+    if (!awal || !e.isPrimary || Math.hypot(e.clientX - awal.x, e.clientY - awal.y) > 8 || e.timeStamp - awal.t > 600) return;
+    if (awal.label) { const id = awal.label.dataset.arwah!; if (id === 'saya') pilihCb(null); else { const o = lain.get(id); if (o) pilihCb(o.data); } return; }
+    const kotak = container.getBoundingClientRect(), atas = new THREE.Vector3(), tengah = new THREE.Vector3();
+    let pilihan: Penghuni | null | undefined, terdekat = 1;
+    const cek = (p: THREE.Vector3, isi: Penghuni | null) => {
+      tengah.set(p.x, 1.2, p.z).project(camera);
+      if (tengah.z > 1) return;
+      atas.set(p.x, 2.5, p.z).project(camera);
+      const x = kotak.left + ((tengah.x + 1) / 2) * kotak.width, y = kotak.top + ((1 - tengah.y) / 2) * kotak.height;
+      const r = Math.max(16, ((atas.y - tengah.y) / 2) * kotak.height);
+      const s = Math.hypot(e.clientX - x, e.clientY - y) / r;
+      if (s < terdekat) { terdekat = s; pilihan = isi; }
+    };
+    if (arwahTerakhir) cek(arwahGroup.position, null);
+    for (const o of lain.values()) cek(o.g.position, o.data);
+    if (pilihan !== undefined) pilihCb(pilihan);
+  });
+
+  // Walk mode
+  let jalanAktif = false;
+  const gerak = { x: 0, y: 0, lari: false };
+  let dekatCb: (id: string | null) => void = () => {};
+  let dekatKini: string | null = null;
+  let kameraAwal: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  const titikDanau = new THREE.Vector3(DANAU.x, 0, DANAU.z), titikRambu = new THREE.Vector3(RAMBU.x, 0, RAMBU.z), titikKubur = KUBURAN.map(k => new THREE.Vector3(k.x, 0, k.z));
+  const tokoh: { id: string; pos: () => THREE.Vector3; r: number; ada: () => boolean }[] = [
+    { id: 'mbah', pos: () => mbah.group.position, r: 2.6, ada: () => true },
+    { id: 'ocong', pos: () => (siang ? jemuran.group.position : ocong.position), r: 2.8, ada: () => true },
+    { id: 'bono', pos: () => bono.group.position, r: 2.8, ada: () => !!siang && !takut.aktif() },
+    { id: 'kucing', pos: () => hewan.kucing.position, r: 2, ada: () => true },
+    { id: 'danau', pos: () => titikDanau, r: DANAU.r + 2.4, ada: () => true },
+    ...titikKubur.map((q, i) => ({ id: 'kuburan', pos: () => q, r: KUBURAN[i].n > 4 ? 4.6 : 2.6, ada: () => true })),
+    ...([['sawah', SAWAH, 9.5], ['bambu', BAMBU, 5], ['pos', POS, 4]] as const).map(([id, q, r]) => ({ id, pos: () => new THREE.Vector3(q.x, 0, q.z), r, ada: () => true })),
+    { id: 'pohonnatal', pos: () => new THREE.Vector3(POHON_NATAL.x, 0, POHON_NATAL.z), r: 3.2, ada: () => acara.natal },
+    { id: 'manusiasalju', pos: () => new THREE.Vector3(MANUSIA_SALJU.x, 0, MANUSIA_SALJU.z), r: 2.2, ada: () => acara.natal },
+    { id: 'spanduktahun', pos: () => new THREE.Vector3(SPANDUK_TAHUN.x, 0, SPANDUK_TAHUN.z), r: 3, ada: () => acara.tahunBaru !== null },
+    { id: 'jalanraya', pos: () => titikRambu, r: 2.8, ada: () => true },
+    ...spots.map(s => ({ id: s.id, pos: () => spotPos.get(s.id)!, r: s.tipe === 'rumah' ? 4.2 : 3, ada: () => true })),
+  ];
+
+  function langkah(dt: number) {
+    const p = arwahGroup.position;
+    const kuat = Math.min(1, Math.hypot(gerak.x, gerak.y));
+    const lama = p.clone();
+    if (kuat > 0.08) {
+      const maju = Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z);
+      const arah = maju - Math.atan2(gerak.x, gerak.y);
+      const v = (gerak.lari ? 8 : 4.6) * kuat * dt;
+      p.x += Math.sin(arah) * v;
+      p.z += Math.cos(arah) * v;
+      const beda = Math.atan2(Math.sin(arah - arwahGroup.rotation.y), Math.cos(arah - arwahGroup.rotation.y));
+      arwahGroup.rotation.y += beda * Math.min(1, dt * 10);
+      for (const o of [...rintangan, ...rintanganAcara, { x: mbah.group.position.x, z: mbah.group.position.z, r: 1.2 }]) {
+        const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + 0.4;
+        if (d < min && d > 0.001) { p.x = o.x + (dx / d) * min; p.z = o.z + (dz / d) * min; }
+      }
+      const batas = Math.hypot(p.x, p.z);
+      if (batas > LUAS) { p.x *= LUAS / batas; p.z *= LUAS / batas; }
+    }
+    // Carry the camera along by the same step, then ease the target onto the ghost
+    camera.position.add(p.clone().sub(lama));
+    controls.target.add(p.clone().sub(lama));
+    const geser = new THREE.Vector3(p.x, 1.3, p.z).sub(controls.target).multiplyScalar(Math.min(1, dt * 5));
+    controls.target.add(geser);
+    camera.position.add(geser);
+
+    // Fade whatever really blocks the line of sight: between camera and ghost, and tall enough to reach it
+    const vx = p.x - camera.position.x, vz = p.z - camera.position.z, vv = vx * vx + vz * vz;
+    for (const o of penghalang) {
+      const ox = o.g.position.x - camera.position.x, oz = o.g.position.z - camera.position.z;
+      const f = (ox * vx + oz * vz) / vv, tepi = o.r / Math.sqrt(vv);
+      const garis = camera.position.y + (0.8 - camera.position.y) * Math.min(1, f + tepi); // lowest sight line over the object
+      const lega = o.tuju < 1 ? 0.4 : 0; // a little slack so it does not flicker at the edge
+      const halang = f > -tepi && f < 1 - 0.3 / Math.sqrt(vv) && Math.hypot(ox - f * vx, oz - f * vz) < o.r + lega && o.tinggi + lega > garis;
+      o.tuju = halang ? 0.32 : 1;
+    }
+
+    let id: string | null = null, skor = 1;
+    for (const o of tokoh) {
+      if (!o.ada()) continue;
+      const q = o.pos();
+      const s = Math.hypot(q.x - p.x, q.z - p.z) / o.r;
+      if (s < skor) { skor = s; id = o.id; }
+    }
+    if (id !== dekatKini) { dekatKini = id; dekatCb(id); }
+  }
+  let arwahModel: Pick<ModelHantu | Samaran, 'animate'> | null = null;
+  let arwahTerakhir: [string, (HantuId | null)?, (1 | 2)?, (string | null)?] | null = null;
+  let siang: boolean | null = null;
+  let jamKini = 20;
+
+  // Ocong hops between spots along a loop
+  const route = [new THREE.Vector3(0, 0, 7), new THREE.Vector3(2, 0, 4), new THREE.Vector3(-4, 0, 3), new THREE.Vector3(0, 0, -1)];
+  let leg = 0;
+  let legT = 0;
+
+  let focusTarget: THREE.Vector3 | null = null;
+  /** camera move started by the zoom and recenter buttons */
+  let kameraTuju: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  const beranda = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
+  controls.addEventListener('start', () => { focusTarget = kameraTuju = null; });
+
+  let framed = false;
+  const resize = () => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    renderer.setSize(w, h);
+    labelRenderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (!framed && w > 0) {
+      // Portrait screens see less sideways: back the camera off so the whole village fits.
+      framed = true;
+      const dir = camera.position.clone().sub(controls.target);
+      const dist = dir.length() * (camera.aspect < 1 ? 1.55 : 1);
+      camera.position.copy(controls.target).add(dir.setLength(dist));
+      beranda.pos.copy(camera.position);
+      beranda.target.copy(controls.target);
+    }
+  };
+  new ResizeObserver(resize).observe(container);
+  resize();
+
+  let sutradaraFn: Sutradara | null = null;
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+
+    // Hop: move in short arcs, pause between hops
+    legT += dt * 0.25;
+    if (legT >= 1) { legT = 0; leg = (leg + 1) % route.length; }
+    const a = route[leg];
+    const b = route[(leg + 1) % route.length];
+    const hops = 6;
+    const hopPhase = (legT * hops) % 1;
+    const hopIndex = Math.floor(legT * hops);
+    const stepT = Math.min(1, (hopIndex + Math.min(hopPhase / 0.6, 1)) / hops);
+    ocong.position.lerpVectors(a, b, stepT);
+    ocong.position.y = hopPhase < 0.6 ? Math.sin((hopPhase / 0.6) * Math.PI) * 0.6 : 0;
+    // Mostly face the viewer, leaning toward the hop direction, so the mascot never shows only his back
+    const jalan = Math.atan2(b.x - a.x, b.z - a.z);
+    const keKamera = Math.atan2(camera.position.x - ocong.position.x, camera.position.z - ocong.position.z);
+    const tujuan = keKamera + Math.sin(jalan - keKamera) * 0.6;
+    const beda = Math.atan2(Math.sin(tujuan - ocong.rotation.y), Math.cos(tujuan - ocong.rotation.y));
+    ocong.rotation.y += beda * Math.min(1, dt * 6);
+    const squash = hopPhase > 0.6 ? 1 - Math.sin(((hopPhase - 0.6) / 0.4) * Math.PI) * 0.12 : 1;
+    const k = 1.15; // Ocong a bit bigger than the other ghosts
+    ocongModel.kedip?.(t);
+    ocong.scale.set(k / Math.sqrt(squash), k * squash, k / Math.sqrt(squash));
+
+    // Wisps drift
+    const p = wispGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < N; i++) p.setY(i, 0.6 + ((Math.sin(t * 0.6 + i) + 1) / 2) * 3.5);
+    p.needsUpdate = true;
+
+    mbah.animate(t);
+    if (siang) {
+      jemuran.animate(t);
+      if (takut.aktif()) takut.animate(t, dt);
+      else {
+        waktuBono += dt;
+        bono.animate(t);
+        const p = (waktuBono / 9) % ruteBono.length;
+        const i = Math.floor(p);
+        const dari = ruteBono[i], ke = ruteBono[(i + 1) % ruteBono.length];
+        bono.group.position.lerpVectors(dari, ke, p - i);
+        const keKamera = Math.atan2(camera.position.x - bono.group.position.x, camera.position.z - bono.group.position.z);
+        bono.group.rotation.y = keKamera + Math.sin(Math.atan2(ke.x - dari.x, ke.z - dari.z) - keKamera) * 0.9;
+        // A disguise that walks is a bad disguise
+        const curiga = jalanAktif && Math.hypot(gerak.x, gerak.y) > 0.1 && arwahGroup.position.distanceTo(bono.group.position) < 7;
+        const ucapan = curiga ? 'Pak Bono\n“LHO, KOK JALAN?!”' : UCAPAN[i];
+        if (bonoLabel.textContent !== ucapan) bonoLabel.textContent = ucapan;
+      }
+    }
+    arwahModel?.animate(t);
+    hewan.animate(t);
+    alam.animate(t);
+    animasiLain(t, dt);
+    if (dekorasi.animate(t, dt, controls.target, suasana(jamKini).malam > 0.45 ? acara.kembangApi : 0, camera)) letusCb();
+    urutkanLain(t);
+    if (jalanAktif) langkah(dt);
+    animasiPudar(dt);
+
+    if (focusTarget) {
+      controls.target.lerp(focusTarget, 0.08);
+      if (controls.target.distanceTo(focusTarget) < 0.05) focusTarget = null;
+    }
+    if (kameraTuju) {
+      const k = 1 - Math.exp(-dt * 9);
+      camera.position.lerp(kameraTuju.pos, k);
+      controls.target.lerp(kameraTuju.target, k);
+      if (camera.position.distanceTo(kameraTuju.pos) < 0.05) kameraTuju = null;
+    }
+    if (sutradaraFn) sutradaraFn(t, dt, camera, controls.target, { ocong: ocong.position, mbah: mbah.group.position, bono: bono.group.position, jemuran: jemuran.group.position });
+    controls.update();
+    const jauhTengah = Math.hypot(controls.target.x, controls.target.z);
+    if (!jalanAktif && jauhTengah > LUAS + 4) { // keep the village within reach
+      const f = (LUAS + 4) / jauhTengah - 1, gx = controls.target.x * f, gz = controls.target.z * f;
+      controls.target.x += gx; controls.target.z += gz;
+      camera.position.x += gx; camera.position.z += gz;
+    }
+    // Digeser per 4 unit supaya tepi bayangan tidak bergetar saat kamera bergerak
+    moonLight.target.position.set(Math.round(controls.target.x / 4) * 4, 0, Math.round(controls.target.z / 4) * 4);
+    moonLight.position.copy(moonLight.target.position).add(arahCahaya);
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+  });
+
+  /** Night-only lights fade out as the sun comes up. */
+  const terapkanMalam = (malam: number) =>
+    scene.traverse(o => { if (o.userData.malam) (o as THREE.PointLight).intensity = o.userData.malam * malam; });
+
+  return {
+    setWaktu(jam) {
+      jamKini = jam;
+      const s = suasana(jam);
+      (scene.background as THREE.Color).copy(s.langit);
+      hemi.color.copy(s.hemi);
+      hemi.groundColor.setHex(0x1a2a20).lerp(new THREE.Color(0x6f8a5c), 1 - s.malam);
+      hemi.intensity = s.hemiKuat;
+      (ground.material as THREE.MeshStandardMaterial).color.setHex(COL.ground).lerp(new THREE.Color(0x6f9c55), 1 - s.malam);
+      (path.material as THREE.MeshStandardMaterial).color.setHex(COL.path).lerp(new THREE.Color(0xa98a5f), 1 - s.malam);
+      bukitMat.color.setHex(0x1a2a24).lerp(new THREE.Color(0x5f9247), 1 - s.malam);
+      moonLight.color.copy(s.arah);
+      moonLight.intensity = s.arahKuat;
+      // Below 0.5 "night" the light is the sun: east in the morning, west in the evening, in front of the village
+      if (s.malam >= 0.5) arahCahaya.set(-20, 30, -10);
+      else arahCahaya.set((12 - jam) * 4, 30, 16);
+      moon.visible = s.malam > 0.5;
+      wispMat.opacity = 0.8 * s.malam;
+      wisps.visible = s.malam > 0.05;
+      terapkanMalam(s.malam);
+      hewan.setMalam(s.malam);
+      alam.setMalam(s.malam);
+      pinggiran.setMalam(s.malam);
+      if (acara.natal) { // tanah dan jalan setapak tertutup salju tipis
+        (ground.material as THREE.MeshStandardMaterial).color.lerp(new THREE.Color(s.malam > 0.5 ? 0x7d8f99 : 0xdce6ea), 0.45);
+        (path.material as THREE.MeshStandardMaterial).color.lerp(new THREE.Color(0xdce6ea), 0.3);
+      }
+
+      const kiniSiang = faseDari(jam).id === 'siang';
+      if (kiniSiang === siang) return;
+      siang = kiniSiang;
+      // CSS2DRenderer hides labels of invisible parents, so toggling the groups is enough.
+      ocong.visible = !siang;
+      jemuran.group.visible = siang;
+      bono.group.visible = siang;
+      if (takut.aktif()) takut.selesai();
+      lain.forEach(rakitLain);
+      if (arwahTerakhir) this.addArwah(...arwahTerakhir);
+    },
+    posisi: () => ({ x: arwahGroup.position.x, z: arwahGroup.position.z }),
+    setLain(daftar) {
+      const ada = new Set(daftar.map(d => d.id));
+      for (const [id, o] of lain) if (!ada.has(id)) { hapusLabel(o.g); lainGroup.remove(o.g); lain.delete(id); }
+      for (const d of daftar) {
+        const o = lain.get(d.id);
+        if (o) {
+          const lama = o.data;
+          o.data = d;
+          if (d.pos && !lama.pos) { o.rute = null; o.tujuan.set(d.pos.x, 0, d.pos.z); } // newer positions arrive through gerakLain
+          if (!d.pos && !o.rute) o.rute = buatRute(d.id, bebas);
+          if (lama.wujud !== d.wujud || lama.level !== d.level) rakitLain(o);
+          else if (lama.label !== d.label || lama.status !== d.status || lama.online !== d.online) { isiLabelLain(o); urutLagi = 0; }
+          continue;
+        }
+        const baru = { data: d, g: new THREE.Group(), tujuan: new THREE.Vector3(), fase: acakDari(d.id)() * 100, rute: d.pos ? null : buatRute(d.id, bebas) } as Lain;
+        if (d.pos) baru.tujuan.set(d.pos.x, 0, d.pos.z);
+        else posisiRute(baru.rute!, Date.now() / 1000, baru.tujuan);
+        baru.g.position.copy(baru.tujuan);
+        baru.g.rotation.y = 0.55;
+        rakitLain(baru);
+        lain.set(d.id, baru);
+        lainGroup.add(baru.g);
+      }
+    },
+    onPilih(cb) { pilihCb = cb; },
+    gerakLain(id, x, z) { const o = lain.get(id); if (o && !o.rute) o.tujuan.set(x, 0, z); },
+    setJalan(aktif) {
+      if (aktif === jalanAktif) return;
+      jalanAktif = aktif;
+      focusTarget = null;
+      gerak.x = gerak.y = 0;
+      kameraTuju = null;
+      aturKontrol(aktif);
+      if (aktif) {
+        kameraAwal = { pos: camera.position.clone(), target: controls.target.clone() };
+        const p = arwahGroup.position;
+        controls.target.set(p.x, 1.3, p.z);
+        const jauh = camera.aspect < 1 ? 1.4 : 1; // portrait screens see less sideways
+        camera.position.set(p.x + 5.5 * jauh, 1.3 + 5.7 * jauh, p.z + 9 * jauh);
+      } else {
+        penghalang.forEach(o => (o.tuju = 1));
+        if (kameraAwal) { camera.position.copy(kameraAwal.pos); controls.target.copy(kameraAwal.target); }
+        if (dekatKini) { dekatKini = null; dekatCb(null); }
+      }
+    },
+    takuti: () => !!siang && takut.mulai(arwahTerakhir?.[1] ?? null),
+    setGerak(x, y, lari = false) { Object.assign(gerak, { x, y, lari }); },
+    onDekat(cb) { dekatCb = cb; },
+    onLetus(cb) { letusCb = cb; },
+    setAcara(a) {
+      const lama = acara;
+      acara = a;
+      dekorasi.natal.visible = a.natal;
+      dekorasi.tahun.visible = a.tahunBaru !== null;
+      if (a.tahunBaru) dekorasi.setTahun(a.tahunBaru);
+      dekorasi.api.visible = a.kembangApi > 0 || lama.kembangApi > 0; // sisa letusan tetap selesai
+      rintanganAcara = [...(a.natal ? dekorasi.rintangan.natal : []), ...(a.tahunBaru ? dekorasi.rintangan.tahun : [])];
+      if (lama.natal !== a.natal) this.setWaktu(jamKini);
+    },
+    kamera(aksi) {
+      focusTarget = null;
+      if (aksi === 'pusat') { kameraTuju = { pos: beranda.pos.clone(), target: beranda.target.clone() }; return; }
+      const asal = kameraTuju ?? { pos: camera.position, target: controls.target };
+      const arah = asal.pos.clone().sub(asal.target);
+      arah.setLength(THREE.MathUtils.clamp(arah.length() * (aksi === 'dekat' ? 0.7 : 1.4), controls.minDistance, controls.maxDistance));
+      kameraTuju = { pos: asal.target.clone().add(arah), target: asal.target.clone() };
+    },
+    onGeser(cb) { controls.addEventListener('start', cb); },
+    sutradara(fn) {
+      sutradaraFn = fn;
+      controls.enabled = !fn;
+      focusTarget = kameraTuju = null;
+    },
+    focusSpot(id) {
+      const v = spotPos.get(id);
+      if (!v) return;
+      focusTarget = v.clone();
+      labelEls.forEach(el => el.classList.toggle('is-focus', el.dataset.spot === id));
+    },
+    ucap(id, teks) {
+      const el = id === 'saya' ? arwahGroup.getObjectByProperty('isCSS2DObject', true) as CSS2DObject | undefined : null;
+      const tujuan = id === 'saya' ? el?.element : id === 'ocong' ? (siang ? jemuranLabel : ocongLabel) : id === 'mbah' ? mbahLabel : lain.get(id)?.el;
+      if (!tujuan) return;
+      tujuan.querySelector('.ucap')?.remove();
+      const g = document.createElement('span'), huruf = [...teks];
+      g.className = 'gelembung ucap';
+      g.textContent = huruf.length > MAKS_UCAP ? `${huruf.slice(0, MAKS_UCAP).join('').trimEnd()}…` : teks;
+      tujuan.append(g);
+      setTimeout(() => g.remove(), 9000);
+    },
+    addArwah(label, wujud, level = 1, status = null) {
+      arwahTerakhir = [label, wujud, level, status];
+      // CSS2DObject removes its element only when it is itself detached, so drop old tags explicitly.
+      arwahGroup.traverse(o => { if (o instanceof CSS2DObject) o.element.remove(); });
+      arwahGroup.clear();
+      const el = document.createElement('div');
+      el.className = 'name-label arwah';
+      el.dataset.arwah = 'saya';
+      isiLabel(el, label, status);
+      const tag = new CSS2DObject(el);
+      if (siang) {
+        const s = wujud ? buatSamaran(wujud) : samaranArwah();
+        arwahModel = s;
+        s.group.traverse(o => { o.castShadow = false; }); // arwah tidak punya bayangan, samaran juga
+        isiLabel(el, `${label}\npura-pura jadi ${s.jadi}`, status);
+        tag.position.set(0, s.tinggi, 0);
+        s.group.add(tag);
+        arwahGroup.add(s.group);
+        return;
+      }
+      const model = wujud ? buatHantu(wujud) : buatArwah({ level });
+      model.group.traverse(o => { o.castShadow = false; }); // arwah tidak punya bayangan
+      arwahModel = model;
+      tag.position.set(0, wujud ? 3 : 3.2, 0);
+      model.group.add(tag, lampuWajah());
+      arwahGroup.add(model.group);
+      terapkanMalam(suasana(jamKini).malam);
+    },
+  };
+}
+
+/** Jumlah huruf pesan obrolan di gelembung peta; selengkapnya di tab Ngobrol. */
+const MAKS_UCAP = 60;
+/** Jumlah huruf status di gelembung; selengkapnya di kartu identitas. */
+const MAKS_GELEMBUNG = 40;
+/** Nama, tanda online (titik penuh) atau offline (lingkaran kosong), dan gelembung status. */
+function isiLabel(el: HTMLElement, teks: string, status?: string | null, online?: boolean) {
+  el.textContent = teks;
+  if (online !== undefined) {
+    const t = document.createElement('i');
+    t.className = online ? 'titik on' : 'titik';
+    t.setAttribute('role', 'img');
+    t.setAttribute('aria-label', online ? 'online' : 'offline');
+    el.prepend(t);
+  }
+  if (status) {
+    const huruf = [...status], g = document.createElement('span');
+    g.className = 'gelembung';
+    g.textContent = huruf.length > MAKS_GELEMBUNG ? `${huruf.slice(0, MAKS_GELEMBUNG).join('').trimEnd()}…` : status;
+    el.append(g);
+  }
+}
+
+/** Angka acak yang selalu sama untuk id yang sama. */
+function acakDari(id: string) {
+  let h = 2166136261;
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822519);
+    h = Math.imul(h ^ (h >>> 13), 3266489917);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+
+/** Jalan-jalan arwah offline: bolak-balik di jalur tetap. Dihitung dari id dan jam, jadi semua orang melihatnya di tempat yang sama. */
+interface Rute { titik: { x: number; z: number }[]; mulai: number[]; total: number; geser: number }
+const JALAN_SANTAI = 1.1, JEDA = 5; // unit per detik, detik berhenti di tiap titik
+function buatRute(id: string, bebas: (ax: number, az: number, bx: number, bz: number) => boolean): Rute {
+  const acak = acakDari(id);
+  // Rumah tiap arwah tersebar rata di seluruh peta (bukan hanya dekat desa), jadi yang offline tidak berkumpul.
+  const jauhMaks = LUAS - 8;
+  let x = 0, z = 6;
+  for (let i = 0; i < 120; i++) {
+    const a = acak() * Math.PI * 2, d = 5 + Math.sqrt(acak()) * (jauhMaks - 5), cx = Math.cos(a) * d, cz = Math.sin(a) * d;
+    if (bebas(cx, cz, cx, cz)) { x = cx; z = cz; break; }
+  }
+  const rumah = { x, z };
+  // Jalan-jalan di sekitar rumahnya saja (paling jauh 9 langkah dari rumah).
+  const maju = [rumah];
+  for (let i = 0; i < 80 && maju.length < 6; i++) {
+    const p = maju[maju.length - 1], a = acak() * Math.PI * 2, d = 3 + acak() * 5, q = { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d };
+    if (Math.hypot(q.x - rumah.x, q.z - rumah.z) < 9 && Math.hypot(q.x, q.z) < LUAS - 4 && bebas(p.x, p.z, q.x, q.z)) maju.push(q);
+  }
+  const titik = [...maju, ...maju.slice(1, -1).reverse()], mulai: number[] = [];
+  let total = 0;
+  titik.forEach((p, i) => {
+    const q = titik[(i + 1) % titik.length];
+    mulai.push(total);
+    total += JEDA + Math.hypot(q.x - p.x, q.z - p.z) / JALAN_SANTAI;
+  });
+  return { titik, mulai, total, geser: acak() * total };
+}
+/** Mengisi `ke` dengan posisi saat itu; true bila sedang melangkah. */
+function posisiRute(r: Rute, detik: number, ke: THREE.Vector3) {
+  const t = (detik + r.geser) % r.total;
+  let i = r.mulai.length - 1;
+  while (r.mulai[i] > t) i--;
+  const a = r.titik[i], b = r.titik[(i + 1) % r.titik.length], lama = (r.mulai[i + 1] ?? r.total) - r.mulai[i] - JEDA;
+  const f = lama > 0 ? Math.max(0, (t - r.mulai[i] - JEDA) / lama) : 0;
+  ke.set(a.x + (b.x - a.x) * f, 0, a.z + (b.z - a.z) * f);
+  return f > 0;
+}
+
+/** The moon sits behind the village, so faces need their own soft fill light. */
+function lampuWajah() {
+  const l = new THREE.PointLight(0xdfeaff, 17, 8, 1.6);
+  l.position.set(0.5, 4, 3); // above head height, so a visitor standing in front is not blown out
+  l.userData.malam = 17; // full night intensity, scaled down by daylight
+  return l;
+}
+
+const ICON: Record<SpotTipe, string> = {
+  gerbang: '⛩',
+  spanduk: '🚧',
+  rumah: '🏚',
+  lentera: '🏮',
+  beringin: '🌳',
+  sumur: '🕳',
+  makam: '🪦',
+};
+
+/** Collision circles per spot type: [x offset, radius]. */
+const TUBUH: Record<SpotTipe, [number, number][]> = {
+  gerbang: [[-2, 0.7], [2, 0.7]], spanduk: [[-1, 0.6], [0, 0.6], [1, 0.6]], rumah: [[0, 2.5]], lentera: [[0, 0.9]], beringin: [[0, 1.6]], sumur: [[0, 1.6]], makam: [[0, 1.4]],
+};
+
+const LABEL_H: Record<SpotTipe, number> = {
+  gerbang: 4.4, spanduk: 0.1, rumah: 4.6, lentera: 5.4, beringin: 7.5, sumur: 2.4, makam: 1.8,
+};
+
+function addTree(scene: THREE.Scene, x: number, z: number, s: number, dead: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * s, 0.25 * s, 1.6 * s, 6), mat(COL.trunk));
+  trunk.position.y = 0.8 * s;
+  g.add(trunk);
+  if (dead) {
+    for (let i = 0; i < 3; i++) {
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * s, 0.08 * s, 1 * s, 5), mat(COL.trunk));
+      br.position.set(0, 1.5 * s, 0);
+      br.rotation.set(0.7, (i * Math.PI * 2) / 3, 0.5);
+      br.translateY(0.4 * s);
+      g.add(br);
+    }
+  } else {
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(1 * s, 2.4 * s, 6), mat(COL.leafDark));
+    crown.position.y = 2.6 * s;
+    g.add(crown);
+  }
+  g.position.set(x, 0, z);
+  g.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+  scene.add(g);
+  return g;
+}
+
+function buildSpot(tipe: SpotTipe): THREE.Group {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    g.add(mesh);
+    return mesh;
+  };
+  switch (tipe) {
+    case 'gerbang': {
+      add(new THREE.CylinderGeometry(0.2, 0.25, 3.4, 6), mat(COL.woodDark), -2, 1.7, 0);
+      add(new THREE.CylinderGeometry(0.2, 0.25, 3.4, 6), mat(COL.woodDark), 2, 1.7, 0);
+      add(new THREE.BoxGeometry(5, 0.3, 0.4), mat(COL.wood), 0, 3.3, 0);
+      const sign = add(new THREE.BoxGeometry(3, 0.7, 0.12), mat(COL.wood), 0, 2.7, 0.15);
+      sign.rotation.z = -0.06; // a little crooked
+      tulisan(sign, 2.9, 0.62, 0.065, '#4a3626', [
+        { teks: 'DESA ANGKER', y: 0.42, besar: 0.56, warna: '#f6e3b4' },
+        { teks: 'Manusia harap lapor Mbah Kunci', y: 0.83, besar: 0.2, warna: '#d8c08c' },
+      ]);
+      break;
+    }
+    case 'spanduk': {
+      add(new THREE.BoxGeometry(0.1, 2.4, 0.1), mat(0x888888), -1.3, 1.2, 0);
+      add(new THREE.BoxGeometry(0.1, 2.4, 0.1), mat(0x888888), 1.3, 1.2, 0);
+      const kain = add(new THREE.BoxGeometry(2.8, 1.2, 0.05), mat(0xd9a326), 0, 1.9, 0);
+      tulisan(kain, 2.46, 1.16, 0.03, '#f2bd35', [
+        { teks: 'SEGERA DIBANGUN', y: 0.2, besar: 0.17, warna: '#a3271c' },
+        { teks: 'GRIYA MULUS', y: 0.48, besar: 0.34, warna: '#1d1a16' },
+        { teks: 'Perumahan bebas hantu*', y: 0.72, besar: 0.14, warna: '#1d1a16' },
+        { teks: '*kata Pak Bono', y: 0.89, besar: 0.11, warna: '#5d4310' },
+      ]);
+      break;
+    }
+    case 'rumah': {
+      add(new THREE.BoxGeometry(3.2, 2.2, 2.6), mat(0x4a4038), 0, 1.1, 0);
+      const roof = add(new THREE.ConeGeometry(2.6, 1.6, 4), mat(0x2f2620), 0, 3, 0);
+      roof.rotation.y = Math.PI / 4;
+      roof.rotation.z = 0.08; // sagging roof
+      add(new THREE.BoxGeometry(0.8, 1.3, 0.05), mat(0x111111), 0.4, 0.65, 1.31);
+      add(new THREE.BoxGeometry(0.6, 0.5, 0.05), mat(0x2b3b2a, { emissive: 0x335533, emissiveIntensity: 0.6 }), -0.8, 1.4, 1.31);
+      break;
+    }
+    case 'lentera': {
+      add(new THREE.CylinderGeometry(0.3, 0.45, 4, 7), mat(COL.trunk), 0, 2, 0);
+      add(new THREE.ConeGeometry(1.8, 3, 7), mat(COL.leaf), 0, 5, 0);
+      const lamp = add(
+        new THREE.SphereGeometry(0.25, 10, 8),
+        new THREE.MeshStandardMaterial({ color: COL.glow, emissive: COL.glow, emissiveIntensity: 2 }),
+        0.9, 3, 0.3,
+      );
+      const light = new THREE.PointLight(COL.glow, 12, 9, 1.6);
+      light.position.copy(lamp.position);
+      light.userData.malam = 12;
+      g.add(light);
+      break;
+    }
+    case 'beringin': {
+      add(new THREE.CylinderGeometry(0.7, 1.1, 5, 8), mat(COL.trunk), 0, 2.5, 0);
+      add(new THREE.IcosahedronGeometry(3.2, 0), mat(COL.leafDark), 0, 6, 0);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        add(new THREE.CylinderGeometry(0.04, 0.04, 3.5, 4), mat(COL.trunk), Math.cos(a) * 2, 2.4, Math.sin(a) * 2);
+      }
+      break;
+    }
+    case 'sumur': {
+      add(new THREE.CylinderGeometry(1, 1.1, 0.9, 10, 1, true), mat(COL.stone, { side: THREE.DoubleSide }), 0, 0.45, 0);
+      add(new THREE.CircleGeometry(0.95, 10), mat(0x050505), 0, 0.3, 0).rotation.x = -Math.PI / 2;
+      add(new THREE.BoxGeometry(0.12, 1.8, 0.12), mat(COL.wood), -0.9, 0.9, 0);
+      add(new THREE.BoxGeometry(0.12, 1.8, 0.12), mat(COL.wood), 0.9, 0.9, 0);
+      add(new THREE.BoxGeometry(2, 0.12, 0.12), mat(COL.wood), 0, 1.8, 0);
+      break;
+    }
+    case 'makam': {
+      for (let i = 0; i < 4; i++) {
+        const st = add(new THREE.BoxGeometry(0.5, 0.9, 0.15), mat(COL.stone), (i % 2) * 1.4 - 0.7, 0.45, Math.floor(i / 2) * 1.4 - 0.7);
+        st.rotation.z = (i - 1.5) * 0.08;
+      }
+      break;
+    }
+  }
+  return g;
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}

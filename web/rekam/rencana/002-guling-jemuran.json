@@ -1,0 +1,18 @@
+{
+  "judul": "Guling di jemuran",
+  "jam": 12.4,
+  "warga": 6,
+  "caption": "Ada yang aneh sama guling di jemuran desa kami 👀\n\nPak Bono, penjaga proyek perumahan, lagi survei lahan buat digusur. Dia nggak tau, guling itu... bukan guling 🤫\n\nKalau kamu juga mau bantu bikin desa makin angker, komen ARWAH ya 👻\n\n#desaangker #hororlucu #pocong",
+  "adegan": [
+    { "detik": 3, "kamera": "desa", "teks": "Ada yang aneh\ndi desa ini 👀", "gaya": "besar" },
+    { "detik": 3.5, "kamera": "jemuran", "teks": "Coba perhatiin\nguling di jemuran itu…" },
+    { "detik": 4.5, "kamera": "bono", "teks": "Ini Pak Bono.\nPenjaga proyek perumahan\nyang mau gusur desa kami." },
+    { "detik": 4, "kamera": "bonojemuran", "teks": "Tiap hari dia survei lahan.\nTiap hari juga dia lewat\ndepan jemuran itu." },
+    { "detik": 4, "kamera": "jemuran", "teks": "Padahal guling itu…", "ucap": { "siapa": "ocong", "teks": "jangan napas… jangan napas…", "jeda": 0.8 } },
+    { "detik": 3.5, "kamera": "jemuran", "teks": "OCONG LAGI NYAMAR 🤫", "gaya": "besar" },
+    { "detik": 4, "kamera": "bono", "teks": "Satu kedipan aja…", "aksi": "takuti" },
+    { "detik": 3.5, "kamera": "bono", "teks": "KABUUUR 😱", "gaya": "besar" },
+    { "detik": 4, "kamera": "mbah", "teks": "Makin serem, makin aman.", "ucap": { "siapa": "mbah", "teks": "Ada yang lihat sendal Mbah?", "jeda": 0.6 } },
+    { "detik": 4, "kamera": "akhir", "teks": "Mau ikut jadi arwah\npenjaga desa?\n\nKomen ARWAH 👻", "gaya": "akhir" }
+  ]
+}

@@ -1,0 +1,38 @@
+body.admin { overflow: auto; }
+body.admin #admin { min-height: 100%; }
+.adm-wrap { max-width: 480px; margin: 0 auto; padding: 40px 20px; }
+.adm-wide { max-width: 1100px; }
+.adm-wrap h1 { margin: 0 0 6px; font-size: 26px; }
+.adm-wrap code { background: rgba(255, 255, 255, 0.08); padding: 1px 5px; border-radius: 4px; }
+.adm-head { display: flex; justify-content: space-between; align-items: flex-start; }
+.adm-head .btn-ghost { margin: 0; }
+.adm-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 18px 0 6px; }
+.adm-bar input {
+  flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: #0d1820; outline: none;
+}
+.adm-bar .btn-ghost { margin: 0; padding: 10px 14px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { padding: 9px 14px; background: none; border: 0; cursor: pointer; color: var(--muted); font-weight: 700; font-size: 13px; }
+.seg button.on { background: var(--moss-deep); color: #e6f7ee; }
+
+.adm-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+.adm-table th {
+  text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+  color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line);
+}
+.adm-table td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.adm-table td > .small { display: block; }
+.adm-table a { color: var(--text); font-weight: 800; }
+.adm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.adm-table .aksi { white-space: nowrap; text-align: right; }
+.pill { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 99px; background: rgba(255, 196, 107, 0.15); color: var(--glow); }
+.pill-ok { background: rgba(127, 211, 166, 0.15); color: var(--moss); }
+.pill-tolak { background: rgba(255, 122, 107, 0.15); color: var(--danger); }
+.btn-mini {
+  padding: 5px 10px; margin-left: 4px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 700;
+  border: 1px solid var(--line); background: transparent;
+}
+.btn-mini.ok { background: var(--moss); color: #0b1a13; border-color: var(--moss); }
+.adm-obrolan { margin-top: 32px; }
+.adm-obrolan h2 { margin: 0; font-size: 20px; }

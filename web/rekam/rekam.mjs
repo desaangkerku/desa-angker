@@ -1,0 +1,87 @@
+// Perekam video Desa Angker.
+//   node rekam/rekam.mjs rekam/rencana/001-guling-jemuran.json [hasil.mp4]
+// Membuka rekam.html di Chromium tanpa layar, menjalankan waktu halaman gambar demi gambar (30 per detik),
+// memotret tiap gambar, lalu menggabungkannya dengan musik buatan sendiri menjadi MP4 1080x1920 untuk Reels.
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, basename, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { createServer } from 'vite';
+import { chromium } from 'playwright';
+import { buatMusik } from './musik.mjs';
+import { siapkanSuara, JEDA_MULAI } from './suara.mjs';
+
+const FPS = 30;
+const [berkasRencana, keluar] = process.argv.slice(2);
+if (!berkasRencana) {
+  console.error('Pakai: node rekam/rekam.mjs rekam/rencana/<nama>.json [hasil.mp4]');
+  process.exit(1);
+}
+const rencana = JSON.parse(readFileSync(berkasRencana, 'utf8'));
+const hasil = resolve(keluar ?? `rekam/hasil/${basename(berkasRencana, '.json')}.mp4`);
+const sementara = mkdtempSync(join(tmpdir(), 'desa-rekam-'));
+const musik = join(sementara, 'musik.wav');
+// Narasi dulu: adegan bisa memanjang mengikuti suara Mbah, baru musik dibuat sesuai lama akhirnya
+const narasi = await siapkanSuara(rencana, resolve(import.meta.dirname, 'suara', basename(berkasRencana, '.json')));
+const total = buatMusik(rencana, musik);
+const awalAdegan = [];
+rencana.adegan.reduce((t, a) => { awalAdegan.push(t); return t + a.detik; }, 0);
+const jumlah = Math.round(total * FPS);
+
+// Tanggal hari ini menurut WIB, jam diambil dari rencana
+const hari = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+const jam = ((rencana.jam % 24) + 24) % 24;
+const hh = String(Math.floor(jam)).padStart(2, '0'), mm = String(Math.round((jam % 1) * 60)).padStart(2, '0');
+const waktu = new Date(`${hari}T${hh}:${mm}:00+07:00`).getTime();
+
+const server = await createServer({ root: resolve(import.meta.dirname, '..'), server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
+await server.listen();
+const alamat = server.resolvedUrls.local[0];
+const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
+let ffmpeg;
+try {
+  const page = await browser.newPage({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 });
+  page.on('pageerror', e => console.error('Galat di halaman:', e.message));
+  await page.clock.install({ time: waktu });
+  await page.goto(`${alamat}rekam.html`);
+  for (let i = 0; !(await page.evaluate(() => window.siapRekam === true)); i++) {
+    if (i > 300) throw new Error('Halaman rekam tidak siap.');
+    await new Promise(r => setTimeout(r, 100));
+  }
+  await page.clock.pauseAt(waktu + 30_000);
+  await page.evaluate(r => window.rekam(r), rencana);
+
+  // Suara: musik mengecil otomatis saat Mbah bicara (sidechain), lalu digabung dengan narasi
+  const masukSuara = narasi.flatMap(n => ['-i', n.berkas]);
+  let saring = '[1:a]anull[a]';
+  if (narasi.length) {
+    const jalur = narasi.map((n, k) => {
+      const ms = Math.round((awalAdegan[n.adegan] + JEDA_MULAI) * 1000);
+      return `[${k + 2}:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=${ms}|${ms}[n${k}]`;
+    });
+    saring = `${jalur.join(';')};${narasi.map((_, k) => `[n${k}]`).join('')}amix=inputs=${narasi.length}:normalize=0,apad,asplit=2[nar1][nar2];`
+      + '[1:a][nar1]sidechaincompress=threshold=0.015:ratio=10:attack=15:release=450[redam];'
+      + '[redam][nar2]amix=inputs=2:duration=first:normalize=0:weights=0.85 1.15,alimiter=limit=0.95[a]';
+  }
+  ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
+    '-i', musik, ...masukSuara, '-filter_complex', saring, '-map', '0:v', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-pix_fmt', 'yuv420p',
+    '-vf', 'scale=1080:1920:flags=lanczos', '-r', String(FPS), '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', hasil],
+  { stdio: ['pipe', 'inherit', 'inherit'] });
+  const selesai = new Promise((ok, gagal) => ffmpeg.on('close', k => (k === 0 ? ok() : gagal(new Error(`ffmpeg gagal (kode ${k})`)))));
+
+  const mulai = Date.now();
+  for (let i = 0; i < jumlah; i++) {
+    await page.clock.runFor(Math.round(((i + 1) * 1000) / FPS) - Math.round((i * 1000) / FPS));
+    const gambar = await page.screenshot({ type: 'jpeg', quality: 92 });
+    if (!ffmpeg.stdin.write(gambar)) await new Promise(r => ffmpeg.stdin.once('drain', r));
+    if (i % FPS === 0) process.stdout.write(`\rMerekam ${Math.round((i / jumlah) * 100)}% (${Math.round((Date.now() - mulai) / 1000)} detik)`);
+  }
+  ffmpeg.stdin.end();
+  await selesai;
+  console.log(`\rSelesai: ${hasil} (${total} detik, direkam dalam ${Math.round((Date.now() - mulai) / 1000)} detik)`);
+} finally {
+  ffmpeg?.stdin.destroyed || ffmpeg?.stdin.end();
+  await browser.close();
+  await server.close();
+  rmSync(sementara, { recursive: true, force: true });
+}
