@@ -54,3 +54,34 @@ body.rekam .gelembung { font-size: 15px; }
   font: 700 25px var(--huruf); color: #14211b; background: #7affd0;
   padding: 11px 24px; border-radius: 999px; box-shadow: 0 0 0 4px #140b1f, 0 0 34px rgba(122, 255, 208, 0.55); opacity: 0;
 }
+
+/* Teks: ruang untuk gerak per baris, per kata, per huruf */
+#rekam-teks .baris { display: inline-block; }
+#rekam-teks .huruf { display: inline-block; }
+#rekam-teks.ada-gambar { top: 63%; }
+#rekam-teks.besar.ada-gambar { top: 58%; }
+#rekam-teks .huruf.kursor { box-shadow: 4px 0 0 #7affd0; }
+#rekam-teks[data-gerak='getar'] { color: #e8fff2; }
+#rekam-teks[data-gerak='getar'] .sorot { color: #ff5d73; }
+#rekam-teks[data-gerak='gelombang'] .sorot { color: #c9a6ff; }
+/* Label: tiap baris di dalam kotak warna, berganti kuning dan merah muda */
+#rekam-teks[data-gerak='label'] { -webkit-text-stroke: 0; filter: drop-shadow(0 6px 0 rgba(20, 11, 31, 0.85)); }
+#rekam-teks[data-gerak='label'] .baris { padding: 4px 14px 2px; margin: 4px 0; border-radius: 10px; border: 4px solid #140b1f; transform-origin: 0 50%; }
+#rekam-teks[data-gerak='label'] .baris-0 { background: #ffe066; color: #1a0a14; }
+#rekam-teks[data-gerak='label'] .baris-1 { background: #ff5d73; color: #fff; }
+#rekam-teks[data-gerak='label'] .sorot { color: #2b2140; text-decoration: underline 4px #7affd0; }
+#rekam-teks[data-gerak='label'] .baris-1 .sorot { color: #fff6a8; }
+#rekam-teks[data-gerak='label'].besar { font-size: 44px; }
+
+/* Stiker ilustrasi */
+#rekam-gambar { position: fixed; z-index: 39; top: 13%; left: 50%; width: 250px; margin-left: -125px; text-align: center; pointer-events: none; }
+#rekam-gambar[hidden] { display: none; }
+#rekam-gambar.posisi-kiri { left: 7%; margin-left: 0; width: 190px; top: 19%; }
+#rekam-gambar.posisi-kanan { left: auto; right: 7%; margin-left: 0; width: 190px; top: 19%; }
+#rekam-gambar .gambar { opacity: 0;
+  filter: drop-shadow(4px 0 0 #fff) drop-shadow(-4px 0 0 #fff) drop-shadow(0 4px 0 #fff) drop-shadow(0 -4px 0 #fff) drop-shadow(0 10px 12px rgba(0, 0, 0, 0.55)); }
+#rekam-gambar .gambar svg { width: 100%; height: auto; display: block; }
+#rekam-gambar .label { display: inline-block; margin-top: -6px; padding: 6px 16px 3px; opacity: 0;
+  font: 400 28px/1.1 var(--judul); color: #1a0a14; background: #ffe066; letter-spacing: 1px;
+  border: 4px solid #140b1f; border-radius: 12px; box-shadow: 0 6px 0 #140b1f; }
+#rekam-gambar .label[hidden] { display: none; }
