@@ -1,5 +1,9 @@
 # Merekam video Reels dari desa 3D lalu mengirimnya ke bot Telegram untuk disetujui.
-# Jalankan dari tab Actions → "Rekam video" → Run workflow → isi nama rencana (misalnya 001-asal-usul).
+# Dua cara jalan:
+#  * manual: tab Actions → "Rekam video" → Run workflow → isi nama rencana (misalnya 001-asal-usul);
+#  * otomatis: bot Telegram (smart-action) mengirim rencana video lewat repository_dispatch setelah naskah disetujui.
+#    Video lalu diunggah ke penyimpanan Supabase (alamat unggah sekali pakai dari bot), dikirim ke Telegram,
+#    dan bot dikabari supaya tombol "Posting ke Instagram" muncul.
 name: Rekam video
 
 on:
@@ -38,6 +42,12 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           pip install -q faster-whisper   # untuk memotong suara Mbah per kalimat bila dibuat di sini
+      - name: Ambil rencana dari bot
+        if: github.event_name == 'repository_dispatch' && github.event.client_payload.rencana
+        run: |
+          case "$VIDEO" in (*[!A-Za-z0-9_-]*|'') echo "Nama rencana tidak sah"; exit 1;; esac
+          jq '.client_payload.rencana' "$GITHUB_EVENT_PATH" > "rekam/rencana/$VIDEO.json"
+          jq -r '.adegan | length | "Rencana berisi \(.) adegan"' "rekam/rencana/$VIDEO.json"
       - name: Periksa nama rencana
         run: |
           case "$VIDEO" in (*[!A-Za-z0-9_-]*|'') echo "Nama rencana tidak sah"; exit 1;; esac
@@ -61,9 +71,39 @@ jobs:
           JUDUL=$(jq -r '.judul' "rekam/rencana/$VIDEO.json")
           CAPTION=$(jq -r '.caption // ""' "rekam/rencana/$VIDEO.json")
           TEKS=$(printf '🎬 Video siap: %s\n\nCaption:\n%s' "$JUDUL" "$CAPTION" | cut -c1-1000)
+          # Ukuran & lama video wajib dikirim; tanpa ini Telegram menampilkannya kotak (gepeng)
+          BERKAS="rekam/hasil/$VIDEO.mp4"
+          LEBAR=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$BERKAS")
+          TINGGI=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$BERKAS")
+          LAMA=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$BERKAS" | cut -d. -f1)
+          ffmpeg -loglevel error -y -ss 1 -i "$BERKAS" -frames:v 1 -vf scale=180:320 sampul.jpg
           curl -sS --fail-with-body "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendVideo" \
             --form-string "chat_id=$PEMILIK_TELEGRAM" \
             --form-string "caption=$TEKS" \
             --form-string "supports_streaming=true" \
+            --form-string "width=$LEBAR" \
+            --form-string "height=$TINGGI" \
+            --form-string "duration=$LAMA" \
+            -F "thumbnail=@sampul.jpg" \
             -F "video=@rekam/hasil/$VIDEO.mp4" > /dev/null
           echo "Terkirim ke Telegram."
+      - name: Unggah ke penyimpanan dan kabari bot
+        if: github.event_name == 'repository_dispatch' && github.event.client_payload.unggah
+        run: |
+          UNGGAH=$(jq -r '.client_payload.unggah' "$GITHUB_EVENT_PATH")
+          BALAS=$(jq -r '.client_payload.balas' "$GITHUB_EVENT_PATH")
+          echo "::add-mask::$UNGGAH"
+          curl -sS --fail-with-body -X PUT -H "Content-Type: video/mp4" -H "x-upsert: true" \
+            --data-binary "@rekam/hasil/$VIDEO.mp4" "$UNGGAH" > /dev/null
+          jq -c '{type: "VIDEO_SIAP", id: .client_payload.id, tiket: .client_payload.tiket}' "$GITHUB_EVENT_PATH" \
+            | curl -sS --fail-with-body -X POST -H "Content-Type: application/json" --data-binary @- "$BALAS"
+          echo
+          echo "Video diunggah, bot sudah dikabari."
+      - name: Kabari bot kalau gagal
+        if: failure() && github.event_name == 'repository_dispatch' && github.event.client_payload.balas
+        env:
+          ALAMAT: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          BALAS=$(jq -r '.client_payload.balas' "$GITHUB_EVENT_PATH")
+          jq -c --arg alamat "$ALAMAT" '{type: "VIDEO_GAGAL", id: .client_payload.id, tiket: .client_payload.tiket, alamat: $alamat}' "$GITHUB_EVENT_PATH" \
+            | curl -sS -X POST -H "Content-Type: application/json" --data-binary @- "$BALAS" || true
