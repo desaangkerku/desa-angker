@@ -2,6 +2,7 @@
 //   node rekam/rekam.mjs rekam/rencana/001-guling-jemuran.json [hasil.mp4]
 // Membuka rekam.html di Chromium tanpa layar, menjalankan waktu halaman gambar demi gambar (30 per detik),
 // memotret tiap gambar, lalu menggabungkannya dengan musik buatan sendiri menjadi MP4 1080x1920 untuk Reels.
+// Laju gambar dibatasi 4 Mbps supaya berkas di bawah 50 MB (batas kirim Telegram dan penyimpanan Supabase gratis).
 import { readFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename, resolve, dirname } from 'node:path';
@@ -65,7 +66,7 @@ try {
       + '[redam][nar2]amix=inputs=2:duration=first:normalize=0:weights=0.85 1.15,alimiter=limit=0.95[a]';
   }
   ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
-    '-i', musik, ...masukSuara, '-filter_complex', saring, '-map', '0:v', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-pix_fmt', 'yuv420p',
+    '-i', musik, ...masukSuara, '-filter_complex', saring, '-map', '0:v', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-maxrate', '4M', '-bufsize', '8M', '-pix_fmt', 'yuv420p',
     '-vf', 'scale=1080:1920:flags=lanczos', '-r', String(FPS), '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', hasil],
   { stdio: ['pipe', 'inherit', 'inherit'] });
   const selesai = new Promise((ok, gagal) => ffmpeg.on('close', k => (k === 0 ? ok() : gagal(new Error(`ffmpeg gagal (kode ${k})`)))));
