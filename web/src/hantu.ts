@@ -26,6 +26,8 @@ export const POIN = {
   checkin: 20,
   checkinPocong: 25,
   bikinKartu: 20,
+  /** bonus tag akun desa di Story, sekali sehari; sama dengan bawaan POIN_STORY di bot Instagram */
+  story: 15,
 };
 
 /** Bikin kartu + check-in: Level 2 di hari pertama, pilih wujud di hari ketiga. Angka wajib sama dengan supabase/schema.sql. */

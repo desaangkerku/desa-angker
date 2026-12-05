@@ -13,6 +13,8 @@ import type { Penghuni } from './penghuni';
 import { HANTU, type HantuId } from './hantu';
 import { svgGambar, LABEL_DALAM, GAMBAR_BERGETAR } from './rekam-gambar';
 import { acaraKini } from './acara';
+import { BULUH, DANAU } from './alam';
+import { buatPanggung, LOKASI, type Lokasi, type Pemain, type Siapa } from './panggung';
 
 export interface Adegan {
   /** lama adegan dalam detik */
@@ -23,16 +25,25 @@ export interface Adegan {
   teks?: string;
   /** 'besar' = teks kuning di tengah (untuk hook), 'akhir' = layar penutup dengan nama akun */
   gaya?: 'biasa' | 'besar' | 'akhir';
-  /** gelembung ucapan tokoh: 'ocong' atau 'mbah' */
-  ucap?: { siapa: 'ocong' | 'mbah'; teks: string; jeda?: number };
+  /** ucapan tokoh, tampil sebagai teks dialog (bukan gelembung) */
+  ucap?: { siapa: Siapa; teks: string; jeda?: number };
   /** narasi suara Mbah Kunci untuk adegan ini (ditulis seperti diucapkan: angka dan singkatan dieja) */
   suara?: string;
   /** kejadian di desa: 'takuti' = Pak Bono ditakuti (siang saja) */
   aksi?: 'takuti';
   /** cara teks muncul, lihat GERAK (bawaan: pantul) */
   gerak?: Gerak;
-  /** gambar ilustrasi bergaya stiker (lihat rekam-gambar.ts), boleh dengan tulisan pendek */
-  gambar?: { nama: string; label?: string; posisi?: 'tengah' | 'kiri' | 'kanan' };
+  /** gambar ilustrasi bergaya stiker (lihat rekam-gambar.ts), boleh dengan tulisan pendek.
+   *  tempel = stiker menempel di samping tokoh itu dengan panah; kata = stiker muncul saat kata ini diucapkan narasi. */
+  gambar?: { nama: string; label?: string; posisi?: 'tengah' | 'kiri' | 'kanan'; tempel?: Siapa; kata?: string };
+  /** tempat adegan (lihat LOKASI di panggung.ts) */
+  lokasi?: Lokasi;
+  /** tokoh yang tampil dan aksinya; tokoh yang tidak disebut tidak tampil */
+  pemain?: Pemain[];
+  /** tokoh yang dibidik kamera; 'dua' = dua tokoh sekaligus */
+  fokus?: Siapa | 'dua';
+  /** foto beku: gambar berhenti sejenak lalu menjadi foto polaroid bertulisan (motion grafis) */
+  foto?: { judul: string; keterangan?: string; kata?: string };
 }
 
 /**
@@ -208,19 +219,35 @@ class TeksGerak {
   }
 }
 
-/** Stiker ilustrasi: muncul meletup sambil berputar, lalu melayang pelan. */
+/** Titik di layar (piksel CSS) untuk titik dunia; null bila di belakang kamera. */
+const layar = new THREE.Vector3();
+function keLayar(v: THREE.Vector3, kamera: THREE.Camera): { x: number; y: number } | null {
+  layar.copy(v).project(kamera);
+  if (layar.z > 1 || layar.z < -1) return null;
+  return { x: (layar.x + 1) / 2 * innerWidth, y: (1 - layar.y) / 2 * innerHeight };
+}
+
+/** Stiker ilustrasi: muncul meletup sambil berputar, lalu melayang pelan. Bisa menempel di samping tokoh dengan panah. */
 class StikerGerak {
   private el = document.getElementById('rekam-gambar')!;
   private gambarEl = this.el.querySelector<HTMLElement>('.gambar')!;
   private labelEl = this.el.querySelector<HTMLElement>('.label')!;
+  private panah = document.getElementById('rekam-panah') as unknown as SVGSVGElement;
+  private garis = this.panah.querySelector<SVGPathElement>('path[marker-end]')!;
   private miring = 0;
   private getar = false;
   private ada = false;
-  isi(g: Adegan['gambar']) {
+  private bebas = false;
+  private pos: { x: number; y: number } | null = null;
+  isi(g: Adegan['gambar'], bebas = false) {
     this.ada = !!g;
+    this.bebas = bebas;
+    this.pos = null;
     this.el.hidden = !g;
+    this.panah.style.opacity = '0';
     if (!g) return;
-    this.el.className = `posisi-${g.posisi ?? 'tengah'}`;
+    this.el.className = bebas ? 'bebas' : `posisi-${g.posisi ?? 'tengah'}`;
+    this.el.style.left = this.el.style.top = '';
     this.gambarEl.innerHTML = svgGambar(g.nama, g.label ?? '');
     const pita = !LABEL_DALAM.includes(g.nama) && g.label ? g.label : '';
     this.labelEl.textContent = pita;
@@ -228,22 +255,98 @@ class StikerGerak {
     this.miring = (Math.random() * 2 - 1) * 7;
     this.getar = GAMBAR_BERGETAR.includes(g.nama);
   }
-  gerak(lokal: number, sisa: number, t: number) {
+  /**
+   * lokal dihitung dari saat stiker muncul. tuju = titik tengah stiker di layar (mode bebas),
+   * jangkar = titik di tubuh tokoh yang ditunjuk panah.
+   */
+  gerak(lokal: number, sisa: number, t: number, tuju?: { x: number; y: number } | null, jangkar?: { x: number; y: number } | null) {
     if (!this.ada) return;
-    const q = batas((lokal - 0.12) / 0.45), habis = batas(sisa / 0.25);
+    const q = batas((lokal - 0.02) / 0.45), habis = batas(sisa / 0.25);
     const skala = (q <= 0 ? 0 : pantul(q)) * (0.6 + 0.4 * habis);
     const putar = this.miring - (1 - keluarHalus(q)) * 28 + Math.sin(t * 1.4) * 3;
     const ayun = Math.sin(t * 2.2) * 7 + (this.getar ? goyang(t * 30, 4) * 3 : 0);
     this.gambarEl.style.transform = `translateY(${ayun.toFixed(1)}px) rotate(${putar.toFixed(2)}deg) scale(${skala.toFixed(4)})`;
     this.gambarEl.style.opacity = String(batas(q * 4) * habis);
-    const l = batas((lokal - 0.45) / 0.35);
+    const l = batas((lokal - 0.35) / 0.35);
     this.labelEl.style.transform = `rotate(-3deg) scale(${(l <= 0 ? 0 : pantul(l) * (0.6 + 0.4 * habis)).toFixed(4)})`;
     this.labelEl.style.opacity = String(batas(l * 4) * habis);
+    if (!this.bebas || !tuju) return;
+    // posisi mengikuti tokoh dengan halus (tidak melompat-lompat saat kamera bergerak)
+    this.pos = this.pos ? { x: this.pos.x + (tuju.x - this.pos.x) * 0.12, y: this.pos.y + (tuju.y - this.pos.y) * 0.12 } : { ...tuju };
+    const lebar = this.el.offsetWidth || 170;
+    this.el.style.left = `${(this.pos.x - lebar / 2).toFixed(1)}px`;
+    this.el.style.top = `${(this.pos.y - lebar / 2).toFixed(1)}px`;
+    if (!jangkar) { this.panah.style.opacity = '0'; return; }
+    // panah melengkung dari tepi stiker ke tokoh, tergambar pelan
+    const dx = jangkar.x - this.pos.x, dy = jangkar.y - this.pos.y, n = Math.hypot(dx, dy) || 1;
+    const ax = this.pos.x + (dx / n) * lebar * 0.48, ay = this.pos.y + (dy / n) * lebar * 0.48;
+    const bx = jangkar.x - (dx / n) * 26, by = jangkar.y - (dy / n) * 26;
+    const cx = (ax + bx) / 2 - (by - ay) * 0.3, cy = (ay + by) / 2 + (bx - ax) * 0.3;
+    this.garis.setAttribute('d', `M${ax.toFixed(1)},${ay.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${bx.toFixed(1)},${by.toFixed(1)}`);
+    const panjang = Math.hypot(bx - ax, by - ay) * 1.15, g = batas((lokal - 0.3) / 0.4);
+    this.garis.style.strokeDasharray = `${panjang.toFixed(0)}`;
+    this.garis.style.strokeDashoffset = `${(panjang * (1 - keluarHalus(g))).toFixed(0)}`;
+    this.panah.style.opacity = String((n > lebar * 0.7 ? 1 : 0) * habis * batas(g * 5));
   }
 }
+
+/** Foto beku: gambar 3D dipotret, berubah jadi foto polaroid yang miring dan bertulisan. */
+class FotoBeku {
+  private el = document.getElementById('rekam-foto')!;
+  private kanvas = this.el.querySelector('canvas')!;
+  private judul = this.el.querySelector<HTMLElement>('.foto-judul')!;
+  private ket = this.el.querySelector<HTMLElement>('.foto-ket')!;
+  private flash = document.getElementById('rekam-jepret')!;
+  private waktu = -1;
+  private jepret = false;
+  private miring = 0;
+  isi(f: Adegan['foto'], waktu: number) {
+    this.waktu = f ? waktu : -1;
+    this.jepret = false;
+    this.el.hidden = true;
+    if (!f) return;
+    this.judul.textContent = f.judul;
+    this.ket.textContent = f.keterangan ?? '';
+    this.ket.hidden = !f.keterangan;
+    this.miring = Math.random() < 0.5 ? -5 : 5;
+  }
+  /** pusat = titik tokoh di layar, dipakai sebagai tengah potongan foto */
+  gerak(lokal: number, sisa: number, pemeran: { setelahGambar: (fn: ((k: HTMLCanvasElement) => void) | null) => void }, pusat: { x: number; y: number } | null) {
+    if (this.waktu < 0) { this.flash.style.opacity = '0'; return; }
+    const u = lokal - this.waktu;
+    if (u >= 0 && !this.jepret) {
+      this.jepret = true;
+      pemeran.setelahGambar(k => { // dipotret tepat setelah gambar ini selesai digambar
+        pemeran.setelahGambar(null);
+        const sk = k.width / innerWidth, sisi = Math.min(k.width, k.height) * 0.86;
+        const cx = THREE.MathUtils.clamp((pusat?.x ?? innerWidth / 2) * sk, sisi / 2, k.width - sisi / 2);
+        const cy = THREE.MathUtils.clamp((pusat?.y ?? innerHeight * 0.4) * sk, sisi / 2, k.height - sisi / 2);
+        const c = this.kanvas.getContext('2d')!;
+        c.drawImage(k, cx - sisi / 2, cy - sisi / 2, sisi, sisi, 0, 0, this.kanvas.width, this.kanvas.height);
+        // warna sedikit pudar seperti foto lama
+        c.fillStyle = 'rgba(255, 228, 180, 0.12)';
+        c.fillRect(0, 0, this.kanvas.width, this.kanvas.height);
+      });
+    }
+    this.flash.style.opacity = u >= 0 ? String((1 - batas(u / 0.22)) * 0.9) : '0';
+    if (u < 0.03) { this.el.hidden = true; return; }
+    this.el.hidden = false;
+    const q = keluarHalus(batas((u - 0.03) / 0.55)), habis = batas(sisa / 0.3);
+    const skala = 1.45 - 0.45 * q, geser = (1 - habis) * 700;
+    this.el.style.transform = `translate(${geser.toFixed(0)}px, ${((1 - q) * 40).toFixed(1)}px) rotate(${(this.miring * q + (1 - habis) * 12).toFixed(2)}deg) scale(${skala.toFixed(4)})`;
+    this.el.style.opacity = String(batas(u / 0.08));
+    const tulis = batas((u - 0.45) / 0.35);
+    this.judul.style.opacity = this.ket.style.opacity = String(tulis);
+    this.judul.style.clipPath = `inset(0 ${((1 - tulis) * 100).toFixed(1)}% 0 0)`;
+  }
+}
+
 const stiker = new StikerGerak();
+const foto = new FotoBeku();
 const teksGerak = new TeksGerak(teksEl);
 const akhirGerak = new TeksGerak(akhirTeks);
+const ucapEl = document.getElementById('rekam-ucap')!;
+const NAMA: Record<Siapa, string> = { mbah: 'Mbah Kunci', ocong: 'Ocong', bono: 'Pak Bono' };
 
 function pasangWarga(n: number) {
   const wujud = HANTU.map(h => h.id) as HantuId[];
@@ -257,17 +360,158 @@ function pasangWarga(n: number) {
 /** goyangan acak yang halus (gabungan beberapa gelombang) */
 const goyang = (t: number, s: number) => Math.sin(t * 1.7 + s) * 0.5 + Math.sin(t * 3.1 + s * 2) * 0.3 + Math.sin(t * 7.3 + s * 3) * 0.2;
 
+/**
+ * Bidikan kamera untuk adegan yang memakai pemain. jarak dan tinggi relatif terhadap titik bidik, putar = geser sudut
+ * dari depan tokoh (radian), semuanya [awal, akhir] adegan. bidik: kepala, badan, atau pusat (tengah panggung).
+ */
+interface Bidikan { jarak: [number, number]; tinggi: [number, number]; putar: [number, number]; bidik: 'kepala' | 'badan' | 'pusat'; naik?: number }
+export const BIDIK: Record<string, Bidikan & { teks: string }> = {
+  lebar: { jarak: [16, 12.5], tinggi: [7, 5], putar: [-0.2, 0.2], bidik: 'pusat', naik: 0.12, teks: 'jauh, seluruh tempat kejadian terlihat (pembuka atau pindah tempat)' },
+  sedang: { jarak: [8.6, 7.6], tinggi: [0.6, 0.3], putar: [0.3, 0.12], bidik: 'badan', teks: 'seluruh badan tokoh, kamera mendekat pelan' },
+  dekat: { jarak: [6, 5.2], tinggi: [0.3, 0.1], putar: [0.25, 0.1], bidik: 'kepala', teks: 'wajah dan bahu tokoh (ekspresi, bicara)' },
+  sangat_dekat: { jarak: [4.4, 3.9], tinggi: [0.1, 0.05], putar: [0.12, 0.05], bidik: 'kepala', teks: 'wajah memenuhi layar (reaksi kaget, lucu)' },
+  dua: { jarak: [8.4, 7.4], tinggi: [1.1, 0.7], putar: [0.5, 0.32], bidik: 'badan', teks: 'dua tokoh sekaligus (percakapan, menakuti)' },
+  ikut: { jarak: [8.4, 7.8], tinggi: [0.8, 0.6], putar: [0, 0], bidik: 'badan', teks: 'kamera mengikuti tokoh yang berjalan atau lari dari samping' },
+  bawah: { jarak: [6.2, 5.4], tinggi: [-1.35, -1.4], putar: [0.45, 0.3], bidik: 'kepala', teks: 'dari bawah, tokoh terlihat besar (gagah atau seram)' },
+  atas: { jarak: [1.4, 1.2], tinggi: [12, 8.5], putar: [0, 0.7], bidik: 'badan', naik: 0, teks: 'dari atas seperti drone, berputar pelan' },
+  orbit: { jarak: [7.6, 7], tinggi: [1, 0.6], putar: [-0.8, 0.8], bidik: 'badan', teks: 'kamera memutari tokoh (momen penting)' },
+  dorong: { jarak: [13, 5.2], tinggi: [2.2, 0.25], putar: [0.25, 0.1], bidik: 'kepala', teks: 'dari jauh maju pelan sampai dekat ke wajah (membangun ketegangan)' },
+  tarik: { jarak: [4.6, 13], tinggi: [0.15, 4.5], putar: [0.1, 0.45], bidik: 'kepala', naik: 0.15, teks: 'dari wajah mundur menjauh, memperlihatkan sekitar (reveal)' },
+  kaget: { jarak: [9, 4.4], tinggi: [0.3, 0.05], putar: [0.15, 0.1], bidik: 'kepala', teks: 'zoom cepat menghentak ke wajah (kejutan)' },
+};
+const ATAS = new THREE.Vector3(0, 1, 0);
+const DEBUG = new URLSearchParams(location.search).has('debug');
+
 /** Mulai memutar rencana; mengembalikan lama video dalam detik. */
 function mulai(r: Rencana): number {
   const jam = ((r.jam % 24) + 24) % 24;
   scene.setAcara(acaraKini(jam));
   scene.setWaktu(jam);
   pasangWarga(r.warga ?? 6);
+  const siang = jam >= 9.5 && jam < 15.5;
+  // Rencana baru (ada pemain): tokoh utama beradegan; rencana lama: tokoh bergerak sendiri seperti di web
+  const beradegan = r.adegan.some(a => a.pemain?.length);
+  const pemeran = scene.pemeran();
+  if (DEBUG) Object.assign(window, { pemeran, kameraDbg: () => ({ pos: cam.pos.clone(), lihat: cam.lihat.clone() }) });
+  const panggung = beradegan ? buatPanggung(pemeran) : null;
+  pemeran.kendali(beradegan);
   const awal: number[] = [];
   let total = 0;
   for (const a of r.adegan) { awal.push(total); total += a.detik; }
-  let t0: number | null = null, kini = -1;
+  let t0: number | null = null, kini = -1, lokasi: Lokasi = 'tengah';
   const kamPos = new THREE.Vector3(), getar = new THREE.Vector3();
+  // keadaan kamera adegan yang sedang berjalan
+  const cam = { pos: new THREE.Vector3(), lihat: new THREE.Vector3(), putar: 0, depan: 0, geser: 0, sudahPotong: true, mulaiStiker: 0, skor: 0,
+    /** kamera diam di satu titik dan hanya menoleh (dipakai bila mengikuti dari samping selalu terhalang) */
+    diam: null as THREE.Vector3 | null };
+  const bidikTitik = new THREE.Vector3(), bantu = new THREE.Vector3(), kepalaA = new THREE.Vector3(), kepalaB = new THREE.Vector3();
+  let sisiStiker = 1;
+
+  /** Detik saat sebuah kata diucapkan narasi (perkiraan dari letak kata di kalimat). */
+  const saatKata = (a: Adegan, kata: string | undefined, bawaan: number) => {
+    const s = (a.suara ?? '').toLowerCase(), i = kata ? s.indexOf(kata.toLowerCase()) : -1;
+    if (i < 0 || !s.length) return bawaan;
+    return THREE.MathUtils.clamp(0.3 + (i / s.length) * Math.max(0.5, a.detik - 0.85) - 0.05, 0.25, a.detik - 1);
+  };
+  const fokusDari = (a: Adegan): Siapa | 'dua' | null => {
+    const tampil = (a.pemain ?? []).map(p => p.siapa);
+    if (a.fokus && (a.fokus === 'dua' ? tampil.length >= 2 : tampil.includes(a.fokus))) return a.fokus;
+    if (a.kamera === 'dua' && tampil.length >= 2) return 'dua';
+    // yang paling "beraksi" lebih dulu dibidik
+    const urut = [...(a.pemain ?? [])].sort((x, y) => Number(['diam', 'nyamar'].includes(x.aksi)) - Number(['diam', 'nyamar'].includes(y.aksi)));
+    return urut[0]?.siapa ?? null;
+  };
+
+  /** Titik yang dibidik dan sudut dasar kamera untuk adegan a pada waktu sekarang. */
+  function titikBidik(a: Adegan, b: Bidikan, ke: THREE.Vector3) {
+    const f = fokusDari(a);
+    if (!panggung || !f || b.bidik === 'pusat') {
+      const L = LOKASI_PUSAT(lokasi);
+      return ke.set(L[0], 1, L[1]);
+    }
+    if (f === 'dua') {
+      const [x, y] = (a.pemain ?? []).map(p => p.siapa);
+      panggung.kepala(x, kepalaA); panggung.kepala(y, kepalaB);
+      return ke.copy(kepalaA).add(kepalaB).multiplyScalar(0.5).add(bantu.set(0, -0.7, 0));
+    }
+    panggung.kepala(f, ke);
+    if (b.bidik === 'badan') ke.y *= 0.62;
+    return ke;
+  }
+  const LOKASI_PUSAT = (l: Lokasi) => LOKASI_TABEL[l]?.pusat ?? [0.5, 5.5];
+
+  /** Posisi kamera untuk bidikan b pada kemajuan k (0..1) dengan sudut tambahan `putar`. */
+  function posisiKamera(b: Bidikan, k: number, sasaran: THREE.Vector3, sudut: number, jarakKali: number, ke: THREE.Vector3) {
+    const j = THREE.MathUtils.lerp(b.jarak[0], b.jarak[1], k) * jarakKali;
+    const h = THREE.MathUtils.lerp(b.tinggi[0], b.tinggi[1], k);
+    const az = sudut + THREE.MathUtils.lerp(b.putar[0], b.putar[1], k);
+    ke.set(sasaran.x + Math.sin(az) * j, Math.max(0.35, sasaran.y + h), sasaran.z + Math.cos(az) * j);
+    return ke;
+  }
+
+  /** Pilih sudut kamera yang tidak terhalang pohon, rumah, atau tokoh lain, di awal dan akhir adegan. */
+  function pilihSudut(a: Adegan, b: Bidikan, dasar: number, jarakKali: number) {
+    const f = fokusDari(a);
+    const lintas = panggung && f && f !== 'dua' ? panggung.lintasan(f) : null;
+    const pusatAwal = new THREE.Vector3(), pusatAkhir = new THREE.Vector3();
+    titikBidik(a, b, pusatAwal);
+    pusatAkhir.copy(pusatAwal);
+    if (lintas && b.bidik !== 'pusat') {
+      pusatAwal.copy(lintas[0]); pusatAkhir.copy(lintas[1]);
+      if (b.bidik === 'badan') { pusatAwal.y *= 0.62; pusatAkhir.y *= 0.62; }
+    }
+    if (panggung && f === 'dua') {
+      const [x, y] = (a.pemain ?? []).slice(0, 2).map(q => panggung.lintasan(q.siapa));
+      pusatAwal.copy(x[0]).add(y[0]).multiplyScalar(0.5).y -= 0.7;
+      pusatAkhir.copy(x[1]).add(y[1]).multiplyScalar(0.5).y -= 0.7;
+    }
+    const lain = panggung ? (a.pemain ?? []).filter(p => p.siapa !== f && f !== 'dua' && p.aksi !== 'nyamar').map(p => panggung.lintasan(p.siapa)[1]) : [];
+    // wajah yang harus terlihat: tokoh yang dibidik (atau keduanya untuk bidikan dua)
+    const wajah = panggung ? (f === 'dua' ? (a.pemain ?? []).slice(0, 2).map(p => p.siapa) : f ? [f] : []).map(s => ({ arah: panggung.wajah(s), pos: panggung.lintasan(s)[1] })) : [];
+    const coba = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, Math.PI];
+    let terbaik = 0, skorTerbaik = Infinity;
+    const p = new THREE.Vector3();
+    for (const d of coba) {
+      let skor = Math.abs(d) * 0.1;
+      for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+        const s = pusatAwal.clone().lerp(pusatAkhir, k);
+        posisiKamera(b, k, s, dasar + d, jarakKali, p);
+        // garis pandang ke tengah, kiri, kanan, dan bawah tokoh: tertutup sebagian pun dihindari
+        const kanan = new THREE.Vector3().subVectors(s, p).cross(ATAS).normalize().multiplyScalar(0.55);
+        for (const t of [s, s.clone().add(kanan), s.clone().sub(kanan), s.clone().add(bantu.set(0, -0.8, 0))]) skor += pemeran.halangan(p, t, DEBUG && d === 0 && k === 0.5 ? kt => console.log('halang', a.kamera, [kt.min.x, kt.min.y, kt.min.z, kt.max.x, kt.max.y, kt.max.z].map(v => v.toFixed(1)).join(','), 'kamera', p.toArray().map(v => v.toFixed(1)).join(','), 'ke', t.toArray().map(v => v.toFixed(1)).join(',')) : undefined) * 1.2;
+        // tepi bingkai: benda dekat kamera yang menutupi separuh layar juga dihitung, bobot lebih kecil
+        const lebar = kanan.clone().multiplyScalar(3);
+        for (const t of [s.clone().add(lebar), s.clone().sub(lebar), s.clone().add(bantu.set(0, 1.4, 0))]) skor += pemeran.halangan(p, t) * 0.5;
+        // buluh tepi danau (tidak termasuk penghalang biasa): garis pandang yang menyerempetnya dihindari
+        const garisB = new THREE.Line3(p, s), titikB = new THREE.Vector3();
+        for (const q of BULUH) {
+          garisB.closestPointToPoint(bantu.set(q.x, q.h * 0.6, q.z), true, titikB);
+          if (titikB.distanceTo(bantu) < 0.45 && titikB.distanceTo(s) > 1) { skor += 0.6; break; }
+        }
+        if (p.y < 4 && Math.hypot(p.x - DANAU.x, p.z - DANAU.z) < DANAU.r + 1.2) skor += 1.2; // kamera melayang di atas danau/buluh
+        if (pemeran.didalam(p)) skor += 3; // kamera di dalam pohon atau rumah
+        for (const o of lain) { // tokoh lain berdiri di antara kamera dan yang dibidik
+          const garis = new THREE.Line3(p, s), dekat = garis.closestPointToPoint(o, true, bantu);
+          if (dekat.distanceTo(o) < 0.75 && dekat.distanceTo(s) > 0.8) skor += 2;
+        }
+      }
+      // jalur kamera di antara titik-titik di atas tidak boleh menembus papan atau spanduk tipis
+      for (let k = 0.0625; k < 1; k += 0.125) {
+        posisiKamera(b, k, pusatAwal.clone().lerp(pusatAkhir, k), dasar + d, jarakKali, p);
+        if (pemeran.didalam(p, 0.6)) skor += 1.5;
+      }
+      // kamera di belakang tokoh (yang terlihat punggungnya) dihindari
+      for (const w of wajah) {
+        posisiKamera(b, 0.6, pusatAwal.clone().lerp(pusatAkhir, 0.6), dasar + d, jarakKali, p);
+        if (b.tinggi[1] < 6) skor += (1 - Math.cos(Math.atan2(p.x - w.pos.x, p.z - w.pos.z) - w.arah)) * 1.1;
+      }
+      if (DEBUG) console.log('sudut', a.kamera, f, d.toFixed(2), skor.toFixed(2));
+      if (skor < skorTerbaik) { skorTerbaik = skor; terbaik = d; }
+      if (skor < 0.35) break;
+    }
+    cam.skor = skorTerbaik;
+    return dasar + terbaik;
+  }
 
   scene.sutradara((t, dt, kamera, target, tokoh) => {
     if (t0 === null) t0 = t;
@@ -275,19 +519,93 @@ function mulai(r: Rencana): number {
     let i = awal.findIndex((s, j) => w >= s && w < s + r.adegan[j].detik);
     if (i < 0) i = r.adegan.length - 1;
     const a = r.adegan[i], lokal = w - awal[i], sisa = a.detik - lokal, p = Math.min(1, lokal / a.detik);
-    const kaget = a.gaya === 'besar' || a.aksi === 'takuti' || a.gerak === 'banting';
+    const b = BIDIK[a.kamera];
+    const kaget = a.gaya === 'besar' || a.aksi === 'takuti' || a.gerak === 'banting' || a.kamera === 'kaget';
 
     if (i !== kini) {
       kini = i;
-      teksEl.className = [a.gaya === 'besar' ? 'besar' : '', a.gambar && a.gaya !== 'akhir' ? 'ada-gambar' : ''].join(' ').trim();
+      teksEl.className = [a.gaya === 'besar' ? 'besar' : '', a.gambar && a.gaya !== 'akhir' && !beradegan ? 'ada-gambar' : ''].join(' ').trim();
       teksGerak.isi(a.gaya === 'akhir' ? '' : a.teks ?? '', a.gerak && GERAK.includes(a.gerak) ? a.gerak : 'pantul');
-      stiker.isi(a.gaya === 'akhir' ? undefined : a.gambar);
+      stiker.isi(a.gaya === 'akhir' ? undefined : a.gambar, beradegan);
       akhirEl.hidden = a.gaya !== 'akhir';
       if (a.gaya === 'akhir') akhirGerak.isi(a.teks ?? '');
-      if (a.aksi === 'takuti') scene.takuti();
-      if (a.ucap && !a.ucap.jeda) scene.ucap(a.ucap.siapa, a.ucap.teks);
+      if (!beradegan && a.aksi === 'takuti') scene.takuti();
+      ucapEl.hidden = true;
+      if (a.ucap) {
+        ucapEl.innerHTML = '';
+        const n = document.createElement('b'), isi = document.createElement('span');
+        n.textContent = NAMA[a.ucap.siapa] ?? a.ucap.siapa;
+        isi.textContent = `“${a.ucap.teks}”`;
+        ucapEl.append(n, isi);
+        ucapEl.className = a.gaya === 'besar' ? 'bawah' : '';
+      }
+      cam.mulaiStiker = saatKata(a, a.gambar?.kata, beradegan ? 0.45 : 0.12);
+      foto.isi(a.gaya === 'akhir' ? undefined : a.foto, saatKata(a, a.foto?.kata, Math.min(a.detik * 0.4, 1.6)));
+      if (a.gambar) sisiStiker = a.gambar.posisi === 'kiri' ? -1 : a.gambar.posisi === 'kanan' ? 1 : -sisiStiker;
+      if (panggung) {
+        if (a.lokasi) lokasi = a.lokasi;
+        panggung.adegan(lokasi, a.gaya === 'akhir' ? [] : a.pemain ?? [], null, siang);
+        if (b) {
+          // sudut dasar: dari depan panggung, condong ke arah hadap tokoh yang dibidik
+          const L = LOKASI_TABEL[lokasi];
+          const f = fokusDari(a);
+          let dasar = L?.depan ?? 0.4;
+          if (f && f !== 'dua') { const ak = panggung.aktor(f); if (ak.tampil) dasar = ak.hadap; }
+          if (f === 'dua') { // tegak lurus garis antara dua tokoh, di sisi depan panggung
+            const [x, y] = (a.pemain ?? []).map(q => panggung.lintasan(q.siapa)[1]);
+            const tegak = Math.atan2(y.x - x.x, y.z - x.z) + Math.PI / 2;
+            dasar = Math.cos(tegak - (L?.depan ?? 0)) >= 0 ? tegak : tegak + Math.PI;
+          }
+          if (a.kamera === 'ikut' && f && f !== 'dua') { // dari samping arah jalan
+            const [x, y] = panggung.lintasan(f);
+            if (x.distanceTo(y) > 0.5) {
+              const arah = Math.atan2(y.x - x.x, y.z - x.z), kiri = arah + Math.PI / 2;
+              dasar = Math.cos(kiri - (L?.depan ?? 0)) >= 0 ? kiri : kiri - Math.PI;
+            }
+          }
+          const jarakKali = f === 'dua' ? Math.max(1, (() => { const [x, y] = (a.pemain ?? []).map(q => panggung.lintasan(q.siapa)[1]); return (x.distanceTo(y) * 0.88 + 2.4) / 0.47 / 8; })()) : 1; // layar tegak sempit: jarak menurut lebar
+          cam.depan = pilihSudut(a, b, dasar, jarakKali);
+          cam.putar = jarakKali;
+          cam.diam = null;
+          if (cam.skor > (a.kamera === 'ikut' ? 2.5 : 4) && b.tinggi[0] < 6 && f && f !== 'dua') {
+            // jalurnya melewati pohon/rumah: kamera berdiri di depan titik awal dan menoleh mengikuti tokoh
+            const awalT = panggung.lintasan(f)[0].clone(), ujung = panggung.lintasan(f)[1];
+            const tengah = awalT.clone().lerp(ujung, a.kamera === 'ikut' ? 0.35 : 0.7), radius = a.kamera === 'ikut' ? 6.5 : THREE.MathUtils.clamp(b.jarak[1], 6, 9);
+            let terbaik: THREE.Vector3 | null = null, skorT = Infinity;
+            for (let i = 0; i < 16; i++) {
+              const az = (i / 16) * Math.PI * 2, c = new THREE.Vector3(tengah.x + Math.sin(az) * radius, 2.2, tengah.z + Math.cos(az) * radius);
+              let sk = pemeran.didalam(c) ? 9 : 0;
+              if (Math.hypot(c.x - DANAU.x, c.z - DANAU.z) < DANAU.r + 1.6) sk += 4; // di danau atau di antara buluh
+              for (const k of [0, 0.3, 0.6, 0.9]) sk += pemeran.halangan(c, awalT.clone().lerp(ujung, k).setY(1.1));
+              sk += (1 - Math.cos(az - (LOKASI_TABEL[lokasi]?.depan ?? 0))) * 0.3;
+              if (sk < skorT) { skorT = sk; terbaik = c; }
+            }
+            if (terbaik && skorT < cam.skor / 3) cam.diam = terbaik;
+            if (DEBUG) console.log('kamera diam', skorT.toFixed(2));
+          }
+          // tokoh menghadap kamera (sedikit menyerong ke lawan bicara)
+          const posAwal = posisiKamera(b, 0, titikBidik(a, b, bidikTitik), cam.depan, jarakKali, new THREE.Vector3());
+          panggung.adegan(lokasi, a.gaya === 'akhir' ? [] : a.pemain ?? [], posAwal, siang);
+        }
+      }
+      cam.geser = a.gambar && beradegan ? -sisiStiker : 0;
+      cam.sudahPotong = false;
     }
-    if (a.ucap?.jeda && lokal >= a.ucap.jeda && lokal - dt < a.ucap.jeda) scene.ucap(a.ucap.siapa, a.ucap.teks);
+    if (a.ucap?.jeda !== undefined || a.ucap) {
+      const jeda = a.ucap?.jeda ?? 0.5;
+      const tampak = batas((lokal - jeda) / 0.25) * batas(sisa / 0.2);
+      ucapEl.hidden = !a.ucap || tampak <= 0;
+      ucapEl.style.opacity = tampak.toFixed(3);
+      ucapEl.style.transform = `scale(${(0.9 + 0.1 * keluarHalus(batas((lokal - jeda) / 0.3))).toFixed(3)})`;
+    }
+
+    // Tokoh beradegan (mulut bergerak saat suaranya terdengar)
+    if (panggung) {
+      const bicara: Partial<Record<Siapa, number>> = {};
+      if (a.suara && a.gaya !== 'akhir') bicara.mbah = lokal > 0.3 && sisa > 0.55 ? 0.8 : 0;
+      if (a.ucap) { const j = a.ucap.jeda ?? 0.5; if (lokal > j && lokal < j + 1.8) bicara[a.ucap.siapa] = 1; }
+      panggung.gerak(t, lokal, a.detik, kamera.position, bicara);
+    }
 
     // Teks
     if (a.gaya === 'akhir') {
@@ -298,7 +616,6 @@ function mulai(r: Rencana): number {
       akhirAkun.style.transform = `scale(${((q <= 0 ? 0 : pantul(q)) * (1 + (q >= 1 ? Math.sin(t * 6) * 0.05 : 0))).toFixed(4)})`;
     } else {
       teksGerak.gerak(lokal, sisa, t);
-      stiker.gerak(lokal, sisa, t);
       // Teks besar sedikit bergetar dengan bayangan merah-biru seperti siaran rusak
       if (a.gaya === 'besar') {
         const g = (lokal < 0.6 ? 1 : 0.25) * (Math.random() < 0.7 ? 1 : 3);
@@ -311,34 +628,92 @@ function mulai(r: Rencana): number {
     // Pergantian adegan: kilat (adegan kaget) atau kabur sekejap, lalu kamera "menyentak" masuk
     const awalAdegan = batas(lokal / 0.4);
     kilat.style.opacity = kaget ? String(((1 - batas(lokal / 0.18)) * 0.55).toFixed(3)) : '0';
-    const kabur = i > 0 ? (1 - batas(lokal / 0.2)) * 7 : 0;
+    const kabur = i > 0 ? (1 - batas(lokal / 0.2)) * (beradegan ? 4 : 7) : 0;
     peta.style.filter = kabur > 0.05 ? `blur(${kabur.toFixed(1)}px)` : '';
-    kamera.fov = 45 + (1 - keluarHalus(awalAdegan)) * (kaget ? 14 : 7);
+    kamera.fov = 45 + (1 - keluarHalus(awalAdegan)) * (kaget ? 14 : beradegan ? 3 : 7);
+    if (a.kamera === 'kaget') kamera.fov = 45 + (1 - keluarHalus(batas(lokal / 0.25))) * 22;
     kamera.updateProjectionMatrix();
 
     // Penanda "Mbah Kunci bercerita" saat ada narasi, berdenyut pelan
-    const bicara = a.suara && a.gaya !== 'akhir' ? batas(lokal / 0.3) * batas(sisa / 0.3) : 0;
-    narator.style.opacity = bicara.toFixed(3);
-    narator.style.transform = `scale(${(1 + Math.sin(t * 9) * 0.03 * bicara).toFixed(4)})`;
+    const bicaraNarator = a.suara && a.gaya !== 'akhir' ? batas(lokal / 0.3) * batas(sisa / 0.3) : 0;
+    narator.style.opacity = bicaraNarator.toFixed(3);
+    narator.style.transform = `scale(${(1 + Math.sin(t * 9) * 0.03 * bicaraNarator).toFixed(4)})`;
 
     // Bintik film bergeser tiap gambar
     bintik.style.backgroundPosition = `${Math.floor(Math.random() * 200)}px ${Math.floor(Math.random() * 200)}px`;
 
-    const s = SOROT[a.kamera] ?? SOROT.desa, k = halus(p);
-    const pusat = s.pusat(tokoh);
-    const sudut = THREE.MathUtils.lerp(s.sudut[0], s.sudut[1], k);
-    const jarak = THREE.MathUtils.lerp(s.jarak[0], s.jarak[1], k);
-    const tinggi = THREE.MathUtils.lerp(s.tinggi[0], s.tinggi[1], k);
-    kamPos.set(pusat.x + Math.sin(sudut) * jarak, pusat.y + tinggi, pusat.z + Math.cos(sudut) * jarak);
-    // Kamera tangan: goyang kecil terus-menerus, guncangan keras saat kaget
-    const kuat = 0.035 * jarak / 8 + (kaget ? 0.32 * Math.exp(-lokal * 2.6) : 0);
-    const cepat = kaget && lokal < 1 ? 9 : 1;
-    getar.set(goyang(t * cepat, 1), goyang(t * cepat, 2), goyang(t * cepat, 3)).multiplyScalar(kuat);
-    kamera.position.copy(kamPos).add(getar);
-    target.copy(pusat).addScaledVector(getar, 0.5);
+    if (b && panggung) {
+      // Kamera film: bergerak mulus sepanjang adegan, mengikuti tokoh yang bergerak
+      const k = a.kamera === 'kaget' ? keluarHalus(batas(lokal / 0.22)) : a.kamera === 'dorong' || a.kamera === 'tarik' ? halus(p) : halus(p) * 0.85 + p * 0.15;
+      titikBidik(a, b, bidikTitik);
+      posisiKamera(b, k, bidikTitik, cam.depan, cam.putar, kamPos);
+      if (cam.diam) kamPos.copy(cam.diam);
+      // Bingkai tegak: tokoh di bagian atas (teks di bawah), dan bergeser ke samping bila ada stiker
+      const jarak = kamPos.distanceTo(bidikTitik), tinggiLayar = Math.tan(THREE.MathUtils.degToRad(kamera.fov / 2)) * jarak;
+      const lihat = bantu.copy(bidikTitik).addScaledVector(ATAS, -tinggiLayar * (b.naik ?? 0.3));
+      if (cam.geser) {
+        const kanan = new THREE.Vector3().subVectors(bidikTitik, kamPos).cross(ATAS).normalize();
+        const muncul = batas((lokal - cam.mulaiStiker + 0.3) / 0.6);
+        lihat.addScaledVector(kanan, -cam.geser * tinggiLayar * kamera.aspect * 0.32 * halus(muncul));
+      }
+      if (!cam.sudahPotong) { cam.pos.copy(kamPos); cam.lihat.copy(lihat); cam.sudahPotong = true; }
+      else {
+        const lunak = 1 - Math.exp(-dt * (a.kamera === 'kaget' ? 30 : 7));
+        cam.pos.lerp(kamPos, lunak);
+        cam.lihat.lerp(lihat, lunak);
+      }
+      const kuat = 0.02 * jarak / 6 + (kaget ? 0.22 * Math.exp(-lokal * 3) : 0);
+      const cepat = kaget && lokal < 1 ? 9 : 0.8;
+      getar.set(goyang(t * cepat, 1), goyang(t * cepat, 2), goyang(t * cepat, 3)).multiplyScalar(kuat);
+      kamera.position.copy(cam.pos).add(getar);
+      target.copy(cam.lihat).addScaledVector(getar, 0.4);
+      // Arwah warga yang lewat terlalu dekat ke tokoh atau ke garis pandang kamera disembunyikan
+      const garis = new THREE.Line3(cam.pos, bidikTitik), titik = new THREE.Vector3();
+      for (const o of pemeran.warga()) {
+        garis.closestPointToPoint(o.position, true, titik);
+        o.visible = titik.distanceTo(o.position) > 1.6 && o.position.distanceTo(bidikTitik) > 2.6;
+      }
+    } else {
+      const s = SOROT[a.kamera] ?? SOROT.desa, k = halus(p);
+      const pusat = s.pusat(tokoh);
+      const sudut = THREE.MathUtils.lerp(s.sudut[0], s.sudut[1], k);
+      const jarak = THREE.MathUtils.lerp(s.jarak[0], s.jarak[1], k);
+      const tinggi = THREE.MathUtils.lerp(s.tinggi[0], s.tinggi[1], k);
+      kamPos.set(pusat.x + Math.sin(sudut) * jarak, pusat.y + tinggi, pusat.z + Math.cos(sudut) * jarak);
+      // Kamera tangan: goyang kecil terus-menerus, guncangan keras saat kaget
+      const kuat = 0.035 * jarak / 8 + (kaget ? 0.32 * Math.exp(-lokal * 2.6) : 0);
+      const cepat = kaget && lokal < 1 ? 9 : 1;
+      getar.set(goyang(t * cepat, 1), goyang(t * cepat, 2), goyang(t * cepat, 3)).multiplyScalar(kuat);
+      kamera.position.copy(kamPos).add(getar);
+      target.copy(pusat).addScaledVector(getar, 0.5);
+      if (beradegan) for (const o of pemeran.warga()) o.visible = true;
+    }
+
+    // Stiker dan foto (sesudah kamera diatur, supaya letaknya pas dengan tokoh di layar)
+    if (a.gaya !== 'akhir') {
+      kamera.updateMatrixWorld();
+      let tuju: { x: number; y: number } | null = null, jangkar: { x: number; y: number } | null = null;
+      const f = panggung ? fokusDari(a) : null;
+      const pusatTokoh = panggung && f && f !== 'dua' ? keLayar(panggung.kepala(f, new THREE.Vector3()), kamera) : null;
+      if (beradegan && a.gambar) {
+        const W = innerWidth, H = innerHeight;
+        const tempel = a.gambar.tempel && panggung?.tampil(a.gambar.tempel) ? a.gambar.tempel : null;
+        if (tempel) {
+          jangkar = keLayar(panggung!.kepala(tempel, new THREE.Vector3()), kamera);
+        }
+        const acuan = jangkar ?? pusatTokoh;
+        const sisi = acuan ? (acuan.x < W / 2 ? 1 : -1) : sisiStiker;
+        const x = acuan ? acuan.x + sisi * W * 0.33 : W / 2 + sisi * W * 0.25;
+        const y = acuan ? acuan.y - H * 0.06 : H * 0.24;
+        tuju = { x: THREE.MathUtils.clamp(x, W * 0.2, W * 0.8), y: THREE.MathUtils.clamp(y, H * 0.17, H * 0.47) };
+      }
+      stiker.gerak(lokal - cam.mulaiStiker, sisa, t, tuju, jangkar);
+      foto.gerak(lokal, sisa, pemeran, pusatTokoh);
+    } else foto.gerak(0, 0, pemeran, null);
   });
   return total;
 }
+const LOKASI_TABEL = LOKASI as Record<string, { pusat: readonly [number, number]; depan: number }>;
 
 declare global {
   interface Window { rekam: (r: Rencana) => number; siapRekam?: boolean }

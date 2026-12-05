@@ -10,6 +10,8 @@ export interface Samaran {
   jadi: string;
   /** tinggi label di atas tanah */
   tinggi: number;
+  /** hantu di dalam samaran (bisa disembunyikan saat ia keluar dari samarannya) */
+  isi?: ModelHantu;
 }
 
 const kayu = () => m(0x6e5038, { flatShading: true });
@@ -37,7 +39,7 @@ function guling(model: ModelHantu): Samaran {
     mesh(ayun, new THREE.BoxGeometry(0.08, 0.2, 0.1), m(0x4fa3d1), [x, 0.02, 0]);
   }
   model.kedip?.(0);
-  return { group: g, jadi: 'guling', tinggi: 3, animate: t => {
+  return { group: g, jadi: 'guling', tinggi: 3, isi: model, animate: t => {
     ayun.rotation.x = Math.sin(t * 1.3) * 0.07;
     model.kedip?.(t % 6 > 5.4 ? 1 : 0); // sesekali mengintip
   } };

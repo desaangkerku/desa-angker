@@ -350,6 +350,7 @@ function renderKartu() {
       ${undanganPesan ? `<p class="status">${esc(undanganPesan)}</p>` : ''}
       ${statusHtml(kartu)}
       ${kartuHtml(kartu)}
+      ${kartu.ditolak ? '' : `<button class="btn btn-story" id="bagikan-story">${IKON.kartu}Bagikan kartu ke Story</button>`}
       ${statusFormHtml(kartu)}
       ${progresHtml(kartu)}
       <p class="error" id="aksi-error" hidden></p>
@@ -358,6 +359,7 @@ function renderKartu() {
     `;
     pasangAksiProgres(kartu);
     pasangStatus();
+    document.getElementById('bagikan-story')?.addEventListener('click', () => { if (kartu) void bagikanStory(kartu); });
     document.getElementById('hapus-kartu')?.addEventListener('click', async () => {
       if (!confirm('Hapus Kartu Arwah dari perangkat ini?')) return;
       await hapusKartuLokal();
@@ -385,7 +387,7 @@ function renderKartu() {
       </label>
       <p class="error" id="form-error" hidden></p>
       <button class="btn" type="submit">Bikin Kartu Arwah</button>
-      <p class="muted small">Username Instagram dipakai untuk mencocokkan dengan daftar follower dan tampil di kartu identitasmu. Kami tidak pernah meminta password. Kartu tersimpan di browser ini, jadi buka web ini dari browser yang sama setiap hari.</p>
+      <p class="muted small">Username Instagram dipakai untuk mencocokkan dengan daftar follower dan tampil di kartu identitasmu. Kami tidak pernah meminta password. Kartu tersimpan di browser ini, jadi buka web ini dari browser yang sama setiap hari. <a href="/privasi.html">Kebijakan privasi</a></p>
     </form>
   `;
 
@@ -712,6 +714,51 @@ function renderNgobrol() {
   });
 }
 
+// ---------- Bagikan Kartu Arwah ke Story Instagram ----------
+const jendelaStory = document.createElement('dialog');
+jendelaStory.className = 'obrolan story';
+jendelaStory.setAttribute('aria-label', 'Bagikan ke Story');
+app.append(jendelaStory);
+jendelaStory.addEventListener('click', e => {
+  const t = e.target as HTMLElement;
+  if (t === jendelaStory || t.closest('.obrolan-tutup')) jendelaStory.close();
+});
+jendelaStory.addEventListener('close', () => { const img = jendelaStory.querySelector('img'); if (img) URL.revokeObjectURL(img.src); });
+async function bagikanStory(k: KartuArwah) {
+  const tombol = document.getElementById('bagikan-story') as HTMLButtonElement | null;
+  if (tombol) { tombol.disabled = true; tombol.lastChild!.textContent = 'Menyiapkan gambar…'; }
+  try {
+    const { buatGambarStory } = await import('./story');
+    const blob = await buatGambarStory({ kartu: k, blok: blokNama(k.blok), akun: desa.handle, web: location.origin });
+    const berkas = new File([blob], `kartu-arwah-${k.nomor}.png`, { type: 'image/png' });
+    const bisaBagi = !!navigator.canShare?.({ files: [berkas] });
+    const alamat = URL.createObjectURL(blob);
+    jendelaStory.innerHTML = `
+      <div class="story-isi">
+        <img src="${alamat}" alt="Kartu Arwah ukuran Story">
+        <p class="small">Pasang di Story, lalu <strong>tag @${esc(desa.handle)}</strong> pakai stiker Mention. Mbah Kunci kasih <strong>+${POIN.story} Poin Seram</strong> (sekali sehari) dan balas lewat DM 👻</p>
+        ${bisaBagi ? '<button class="btn" id="story-bagi">Bagikan ke Instagram</button>' : ''}
+        <a class="${bisaBagi ? 'btn-ghost' : 'btn'}" id="story-simpan" href="${alamat}" download="${berkas.name}">Simpan gambar</a>
+        <p class="muted small">${bisaBagi ? 'Pilih Instagram → Story di daftar aplikasi.' : 'Setelah tersimpan, buka Instagram → Story → pilih gambar ini dari galeri.'}
+          Kalau tombolnya tidak jalan (misalnya dibuka dari dalam Instagram), tekan lama gambarnya lalu simpan.</p>
+        <button class="btn-ghost obrolan-tutup">Tutup</button>
+      </div>`;
+    document.getElementById('story-bagi')?.addEventListener('click', async () => {
+      try {
+        await navigator.share({ files: [berkas], text: `Aku warga Desa Angker 👻 Berani masuk? DM MASUK ke @${desa.handle}` });
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') document.getElementById('story-simpan')?.click();
+      }
+    });
+    jendelaStory.showModal();
+  } catch (e) {
+    const err = document.getElementById('aksi-error');
+    if (err) { err.textContent = `Gambar Story gagal dibuat: ${(e as Error).message}`; err.hidden = false; }
+  } finally {
+    if (tombol) { tombol.disabled = false; tombol.lastChild!.textContent = 'Bagikan kartu ke Story'; }
+  }
+}
+
 // ---------- Identitas arwah lain ----------
 const identitas = document.createElement('dialog');
 identitas.className = 'obrolan identitas';
@@ -802,6 +849,7 @@ function progresHtml(k: KartuArwah) {
       <h3 class="section-title">Cara dapat Poin Seram</h3>
       <ul class="plain">
         <li>Check-in di web tiap hari: +${POIN.checkin}</li>
+        <li>Share kartu ke Story dan tag @${esc(desa.handle)}: +${POIN.story}, sekali sehari</li>
         <li>Komen kamu terpilih dipasang di desa: bonus dari Juru Kunci</li>
         <li>Ikut event Kumpul Malam Jumat: segera</li>
         <li>Ajak teman pindah ke desa: segera</li>

@@ -16,7 +16,7 @@ import { suasana } from './langit';
 import { buatSamaran, samaranOcong, type Samaran } from './samaran';
 import { pasangTakut } from './takut';
 import { faseDari } from './waktu';
-import { buatHantu, buatMbahKunci, buatOcong, buatPakBono, type ModelHantu } from './hantu3d';
+import { buatHantu, buatMbahKunci, buatOcong, buatPakBono, type ModelBono, type ModelHantu } from './hantu3d';
 
 const COL = {
   sky: 0x0b1620,
@@ -66,6 +66,25 @@ export interface DesaScene {
   onLetus: (cb: () => void) => void;
   /** mode rekam video: kamera diatur tiap gambar oleh fungsi ini; null = kembali ke kendali biasa */
   sutradara: (fn: Sutradara | null) => void;
+  /** mode rekam video: tokoh utama untuk digerakkan sendiri (lihat panggung.ts) */
+  pemeran: () => Pemeran;
+}
+
+/** Tokoh utama dan alat bantu untuk sutradara video. */
+export interface Pemeran {
+  mbah: ModelHantu; ocong: ModelHantu; bono: ModelBono; jemuran: Samaran;
+  /** true = tokoh utama berhenti bergerak sendiri dan sepenuhnya diatur sutradara */
+  kendali: (ya: boolean) => void;
+  /** berapa benda (pohon, rumah, bangunan) yang menghalangi garis pandang dari `dari` ke `ke` */
+  halangan: (dari: THREE.Vector3, ke: THREE.Vector3, catat?: (kotak: THREE.Box3) => void) => number;
+  /** apakah titik itu berada di dalam pohon, rumah, atau bangunan (untuk kamera) */
+  didalam: (v: THREE.Vector3, tepi?: number) => boolean;
+  /** apakah lingkaran berjari-jari r di titik itu bebas dari pohon dan bangunan */
+  lapang: (x: number, z: number, r: number) => boolean;
+  /** arwah warga yang berkeliaran */
+  warga: () => THREE.Object3D[];
+  /** dipanggil tepat setelah tiap gambar selesai digambar (untuk memotret kanvas) */
+  setelahGambar: (fn: ((kanvas: HTMLCanvasElement) => void) | null) => void;
 }
 
 /** Posisi tokoh yang bisa disorot kamera saat merekam video. */
@@ -178,12 +197,12 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   /** Circles the visitor cannot walk through. */
   const rintangan: { x: number; z: number; r: number }[] = [];
   /** Things that fade out while they block the view of the visitor's ghost in walk mode. */
-  const penghalang: { g: THREE.Group; r: number; tinggi: number; kini: number; tuju: number; bahan: THREE.Material[] }[] = [];
+  const penghalang: { g: THREE.Group; r: number; tinggi: number; kini: number; tuju: number; bahan: THREE.Material[]; kotak: THREE.Box3 }[] = [];
   const pohon: { x: number; z: number }[] = [];
   const bisaPudar = (g: THREE.Group) => {
     const kotak = new THREE.Box3().setFromObject(g), bahan = new Set<THREE.Material>();
     g.traverse(o => { if ((o as THREE.Mesh).isMesh) bahan.add((o as THREE.Mesh).material as THREE.Material); });
-    penghalang.push({ g, r: (kotak.max.x - kotak.min.x) / 2 + 0.5, tinggi: kotak.max.y, kini: 1, tuju: 1, bahan: [...bahan] });
+    penghalang.push({ g, r: (kotak.max.x - kotak.min.x) / 2 + 0.5, tinggi: kotak.max.y, kini: 1, tuju: 1, bahan: [...bahan], kotak });
   };
   function animasiPudar(dt: number) {
     for (const o of penghalang) {
@@ -554,11 +573,16 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   resize();
 
   let sutradaraFn: Sutradara | null = null;
+  let setelahGambar: ((kanvas: HTMLCanvasElement) => void) | null = null;
+  /** mode rekam: tokoh utama diatur sutradara, tidak bergerak sendiri */
+  let dikendali = false;
+  const sinar = new THREE.Ray(), titikKena = new THREE.Vector3();
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
 
+    if (!dikendali) {
     // Hop: move in short arcs, pause between hops
     legT += dt * 0.25;
     if (legT >= 1) { legT = 0; leg = (leg + 1) % route.length; }
@@ -580,14 +604,15 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     const k = 1.15; // Ocong a bit bigger than the other ghosts
     ocongModel.kedip?.(t);
     ocong.scale.set(k / Math.sqrt(squash), k * squash, k / Math.sqrt(squash));
+    }
 
     // Wisps drift
     const p = wispGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < N; i++) p.setY(i, 0.6 + ((Math.sin(t * 0.6 + i) + 1) / 2) * 3.5);
     p.needsUpdate = true;
 
-    mbah.animate(t);
-    if (siang) {
+    if (!dikendali) mbah.animate(t);
+    if (siang && !dikendali) {
       jemuran.animate(t);
       if (takut.aktif()) takut.animate(t, dt);
       else {
@@ -625,9 +650,11 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       if (camera.position.distanceTo(kameraTuju.pos) < 0.05) kameraTuju = null;
     }
     if (sutradaraFn) sutradaraFn(t, dt, camera, controls.target, { ocong: ocong.position, mbah: mbah.group.position, bono: bono.group.position, jemuran: jemuran.group.position });
-    controls.update();
+    // mode rekam: kamera film boleh dekat dan rendah, jadi batas jarak/sudut OrbitControls tidak dipakai
+    if (sutradaraFn) camera.lookAt(controls.target);
+    else controls.update();
     const jauhTengah = Math.hypot(controls.target.x, controls.target.z);
-    if (!jalanAktif && jauhTengah > LUAS + 4) { // keep the village within reach
+    if (!sutradaraFn && !jalanAktif && jauhTengah > LUAS + 4) { // keep the village within reach
       const f = (LUAS + 4) / jauhTengah - 1, gx = controls.target.x * f, gz = controls.target.z * f;
       controls.target.x += gx; controls.target.z += gz;
       camera.position.x += gx; camera.position.z += gz;
@@ -636,6 +663,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     moonLight.target.position.set(Math.round(controls.target.x / 4) * 4, 0, Math.round(controls.target.z / 4) * 4);
     moonLight.position.copy(moonLight.target.position).add(arahCahaya);
     renderer.render(scene, camera);
+    setelahGambar?.(renderer.domElement);
     labelRenderer.render(scene, camera);
   });
 
@@ -751,6 +779,35 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       kameraTuju = { pos: asal.target.clone().add(arah), target: asal.target.clone() };
     },
     onGeser(cb) { controls.addEventListener('start', cb); },
+    pemeran: () => ({
+      mbah, ocong: ocongModel, bono, jemuran,
+      kendali(ya) {
+        dikendali = ya;
+        if (ya) { if (takut.aktif()) takut.selesai(); ocong.scale.setScalar(1); ocong.rotation.set(0, 0, 0); }
+      },
+      halangan(dari, ke, catat) {
+        const arah = ke.clone().sub(dari), jarak = arah.length();
+        sinar.set(dari, arah.divideScalar(jarak));
+        let n = 0;
+        for (const o of penghalang) {
+          if (!o.g.visible) continue;
+          // kotak sedikit diperkecil: ujung daun yang menyentuh tepi gambar tidak dihitung menghalangi
+          const uk = o.kotak.getSize(new THREE.Vector3());
+          const k = o.kotak.clone().expandByVector(new THREE.Vector3(uk.x > 1.2 ? -0.25 : 0.05, 0, uk.z > 1.2 ? -0.25 : 0.05));
+          if (sinar.intersectBox(k, titikKena) && titikKena.distanceTo(dari) < jarak - 0.6) { n++; catat?.(k); }
+        }
+        // jemuran juga bisa menutupi tokoh di belakangnya
+        if (jemuran.group.visible) {
+          const k = new THREE.Box3().setFromObject(jemuran.group).expandByScalar(-0.15);
+          if (sinar.intersectBox(k, titikKena) && titikKena.distanceTo(dari) < jarak - 1.2 && !k.containsPoint(ke)) { n++; catat?.(k); }
+        }
+        return n;
+      },
+      didalam: (v, tepi = 0.3) => penghalang.some(o => o.g.visible && o.kotak.clone().expandByScalar(tepi).containsPoint(v)),
+      lapang: (x, z, r) => [...rintangan, ...titikSpot].every(o => Math.hypot(o.x - x, o.z - z) > o.r + r),
+      warga: () => [...lain.values()].map(o => o.g),
+      setelahGambar(fn) { setelahGambar = fn; },
+    }),
     sutradara(fn) {
       sutradaraFn = fn;
       controls.enabled = !fn;

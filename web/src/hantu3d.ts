@@ -9,6 +9,8 @@ export interface ModelHantu {
   animate: (t: number) => void;
   /** hanya kedipan mata (t = 0 berarti mata terpejam), untuk model yang gerak badannya diatur di tempat lain */
   kedip?: (t: number) => void;
+  /** bagian yang bisa digerakkan sutradara video (rekam.ts); hanya ada di tokoh utama */
+  bagian?: { badan: THREE.Group; kepala: THREE.Group; kiri?: THREE.Group; kanan?: THREE.Group; ujung?: THREE.Object3D | null };
 }
 
 export const m = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
@@ -131,7 +133,7 @@ function pocong(utama = false): ModelHantu {
     mesh(ujung, bola(0.12), pola(2, 2), [0, 0, 0.03], [1, 0.9, 0.7]);
     b.add(ujung);
   }
-  return { group: g, kedip, animate: t => {
+  return { group: g, kedip, bagian: { badan: b, kepala: k, ujung }, animate: t => {
     kedip(t);
     const f = (t * 0.9) % 1;
     b.position.y = f < 0.5 ? Math.sin(f * 2 * Math.PI) * 0.28 : 0;
@@ -453,7 +455,7 @@ export function buatMbahKunci(): ModelHantu {
   besar.position.set(-0.38, -0.02, 0.4);
   kanan.add(besar);
   b.add(kanan);
-  return { group: g, kedip, animate: t => {
+  return { group: g, kedip, bagian: { badan: b, kepala: k, kiri, kanan }, animate: t => {
     kedip(t + 1.5);
     b.rotation.z = Math.sin(t * 1.2) * 0.03;
     k.rotation.z = Math.sin(t * 1.2 + 1) * 0.06;

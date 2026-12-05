@@ -9,6 +9,8 @@ const batu = (c: number, extra: Partial<THREE.MeshStandardMaterialParameters> = 
 export const DANAU = { x: 17, z: -1.5, r: 5.6 };
 export const KUBURAN = [{ x: -12.5, z: 11, n: 8 }, { x: -5.5, z: -7.6, n: 3 }];
 export const RAMBU = { x: -5.2, z: 14 };
+/** letak buluh di tepi danau (diisi buatAlam), supaya kamera video tidak membidik dari balik buluh */
+export const BULUH: { x: number; z: number; h: number }[] = [];
 const LEBAR = 5.4;
 /** garis tengah jalan raya di depan gerbang desa */
 const tengahJalan = (x: number) => 17.8 - Math.sin(x * 0.07) * 1.2;
@@ -231,6 +233,7 @@ export function buatAlam() {
       const a = pusat + (acak() - 0.5) * 0.42, d = tepi(a) - 0.1 + acak() * 0.5, h = 0.8 + acak() * 0.7, x = DANAU.x + Math.cos(a) * d, z = DANAU.z + Math.sin(a) * d;
       buluh.push({ x, y: h / 2, z, s: [1, h, 1] as [number, number, number] });
       ekor.push({ x, y: h, z });
+      BULUH.push({ x, z, h });
     }
     tabur(new THREE.DodecahedronGeometry(1), batu(0x8b928c), tepian);
     tabur(new THREE.CylinderGeometry(0.02, 0.035, 1, 5), batu(0x6d8f47), buluh);
