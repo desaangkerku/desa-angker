@@ -37,7 +37,23 @@ export function buatMusik(rencana, berkas) {
   }
 
   // Efek suara mengikuti adegan
+  // Irama di bawah ini sama dengan src/panggung.ts (PUKUL dan TEBANG): pukulan kentongan, bacokan kapak, pohon rebah.
+  const PUKUL = [0.45, 1.05, 1.65], TEBANG = { awal: 0.55, jarak: 0.65, jatuh: 0.85 };
+  const rebah = lama => Math.max(1.6, lama - 1.4);
+  let sudahTebang = false;
   rencana.adegan.forEach((a, j) => {
+    const main = (siapa, aksi) => a.gaya !== 'akhir' && (a.pemain ?? []).some(p => p.siapa === siapa && p.aksi === aksi);
+    if (main('mbah', 'panggil')) PUKUL.forEach(d => bunyi(awal[j] + d, 0.5, 640, 0.32, 'kayu', 1.1));
+    if (main('bono', 'tebang')) {
+      const batang = sudahTebang, akhir = batang ? a.detik - 0.6 : rebah(a.detik) - 0.15;
+      for (let d = TEBANG.awal; d < akhir; d += TEBANG.jarak) bunyi(awal[j] + d, 0.4, 420, 0.3, 'kayu', 0.9);
+      if (!batang) { // kreek... BRUKK
+        bunyi(awal[j] + rebah(a.detik), TEBANG.jatuh, 180, 0.08, 'gergaji', 1);
+        bunyi(awal[j] + rebah(a.detik) + TEBANG.jatuh, 1.4, 48, 0.5, 'hentak', 1);
+        gemuruh(awal[j] + rebah(a.detik) + TEBANG.jatuh, 1.1);
+      }
+      sudahTebang = true;
+    }
     if (j > 0) wuss(awal[j] - 0.18, 0.5);
     if (a.gaya === 'besar') bunyi(awal[j], 0.9, 110, 0.22, 'hentak', 1);
     if (a.aksi === 'takuti') {
@@ -53,10 +69,21 @@ export function buatMusik(rencana, berkas) {
       const t = (i - a) / SR;
       let v;
       if (jenis === 'lonceng') v = (Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(2 * Math.PI * f * 2.76 * t) * Math.exp(-t * 6)) * Math.exp(-t * 3.2);
+      else if (jenis === 'kayu') v = (Math.sin(2 * Math.PI * f * t) + 0.5 * Math.sin(2 * Math.PI * f * 2.3 * t) + rnd() * Math.exp(-t * 90)) * Math.exp(-t * 22);
       else if (jenis === 'hentak') v = Math.sin(2 * Math.PI * f * (1 - t * 0.5) * t) * Math.exp(-t * 4.5);
       else { let s = 0; for (let h = 1; h <= 6; h++) s += Math.sin(2 * Math.PI * f * h * t) / h; v = s * 0.6 * Math.min(1, t * 40) * Math.exp(-t * 1.6); }
       const naik = Math.min(1, t * 200);
       L[i] += v * kuat * naik * kiri; R[i] += v * kuat * naik * (2 - kiri);
+    }
+  }
+  function gemuruh(mulai, lama) { // debu dan ranting berderak setelah pohon menghantam tanah
+    const a = Math.floor(mulai * SR), m = Math.min(n, a + Math.floor(lama * SR));
+    let y = 0;
+    for (let i = a; i < m; i++) {
+      const t = (i - a) / SR;
+      y += (rnd() - y) * 0.15;
+      const v = y * Math.exp(-t * 3.5) * 0.9;
+      L[i] += v; R[i] += v * 0.85;
     }
   }
   function wuss(mulai, lama) {
