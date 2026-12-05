@@ -112,3 +112,12 @@ body.rekam .name-label, body.rekam .spot-label, body.rekam .gelembung { display:
 #rekam-ucap.bawah { top: 56%; }
 #rekam-ucap b { display: inline-block; margin-right: 8px; padding: 2px 10px; font-style: normal; font-size: 15px; color: #14211b;
   background: #7affd0; border-radius: 999px; -webkit-text-stroke: 0; border: 3px solid #140b1f; vertical-align: 3px; }
+
+/* Lencana timelapse saat arwah tukang membangun rumah ghaib */
+#rekam-timelapse {
+  position: fixed; z-index: 41; top: 122px; left: 50%; transform: translateX(-50%); opacity: 0;
+  display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px;
+  background: rgba(8, 22, 17, 0.82); box-shadow: 0 0 0 3px #140b1f, 0 0 22px rgba(138, 255, 214, 0.45);
+  font: 700 15px var(--huruf); color: #e9fff6; letter-spacing: 1px; white-space: nowrap;
+}
+#rekam-timelapse b { color: #8affd6; font-size: 18px; min-width: 62px; }

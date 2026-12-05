@@ -110,6 +110,8 @@ const akhirAkun = document.getElementById('rekam-akhir-akun')!;
 const kilat = document.getElementById('rekam-kilat')!;
 const bintik = document.getElementById('rekam-bintik')!;
 const narator = document.getElementById('rekam-narator')!;
+const timelapse = document.getElementById('rekam-timelapse')!;
+const jarumJam = timelapse.querySelector<SVGLineElement>('.jarum-panjang')!, jarumPendek = timelapse.querySelector<SVGLineElement>('.jarum-pendek')!;
 
 /**
  * Teks bergerak. Kata di antara *bintang* atau yang ditulis HURUF BESAR diberi warna sorot dan bergoyang pelan.
@@ -346,7 +348,7 @@ const foto = new FotoBeku();
 const teksGerak = new TeksGerak(teksEl);
 const akhirGerak = new TeksGerak(akhirTeks);
 const ucapEl = document.getElementById('rekam-ucap')!;
-const NAMA: Record<Siapa, string> = { mbah: 'Mbah Kunci', ocong: 'Ocong', bono: 'Pak Bono' };
+const NAMA: Record<Siapa, string> = { mbah: 'Mbah Kunci', ocong: 'Ocong', bono: 'Pak Bono', tukang: 'Mandor Arwah' };
 
 function pasangWarga(n: number) {
   const wujud = HANTU.map(h => h.id) as HantuId[];
@@ -490,6 +492,10 @@ function mulai(r: Rencana): number {
         }
         if (p.y < 4 && Math.hypot(p.x - DANAU.x, p.z - DANAU.z) < DANAU.r + 1.2) skor += 1.2; // kamera melayang di atas danau/buluh
         if (pemeran.didalam(p)) skor += 3; // kamera di dalam pohon atau rumah
+        for (const o of panggung?.penghalang() ?? []) { // properti video (pohon proyek) di antara kamera dan yang dibidik
+          const garis = new THREE.Line3(p, s), dekat = garis.closestPointToPoint(bantu.set(o.x, Math.min(o.tinggi, s.y), o.z), true, new THREE.Vector3());
+          if (Math.hypot(dekat.x - o.x, dekat.z - o.z) < o.r && dekat.y < o.tinggi && dekat.distanceTo(s) > 0.6) skor += 2;
+        }
         for (const o of lain) { // tokoh lain berdiri di antara kamera dan yang dibidik
           const garis = new THREE.Line3(p, s), dekat = garis.closestPointToPoint(o, true, bantu);
           if (dekat.distanceTo(o) < 0.75 && dekat.distanceTo(s) > 0.8) skor += 2;
@@ -638,6 +644,17 @@ function mulai(r: Rencana): number {
     const bicaraNarator = a.suara && a.gaya !== 'akhir' ? batas(lokal / 0.3) * batas(sisa / 0.3) : 0;
     narator.style.opacity = bicaraNarator.toFixed(3);
     narator.style.transform = `scale(${(1 + Math.sin(t * 9) * 0.03 * bicaraNarator).toFixed(4)})`;
+
+    // Timelapse saat arwah tukang membangun: lencana "dipercepat", jarum jam berputar kencang, warna sedikit berkedip seperti video dipercepat
+    const cepat = (a.pemain ?? []).some(q => q.siapa === 'tukang' && q.aksi === 'bangun') && !siang ? batas((lokal - 0.15) / 0.3) * batas(sisa / 0.25) : 0;
+    timelapse.style.opacity = cepat.toFixed(3);
+    if (cepat > 0) {
+      const kali = Math.min(16, 2 + Math.floor(lokal * 6)) ; // angka kecepatan naik: x2 → x16
+      timelapse.querySelector('b')!.textContent = `⏩ x${kali}`;
+      jarumJam.setAttribute('transform', `rotate(${(lokal * 1440) % 360} 20 20)`);
+      jarumPendek.setAttribute('transform', `rotate(${(lokal * 120) % 360} 20 20)`);
+    }
+    peta.style.filter = [peta.style.filter, cepat > 0.5 ? `brightness(${(1 + Math.max(0, Math.sin(t * 40)) * 0.12).toFixed(3)}) saturate(1.15)` : ''].filter(Boolean).join(' ');
 
     // Bintik film bergeser tiap gambar
     bintik.style.backgroundPosition = `${Math.floor(Math.random() * 200)}px ${Math.floor(Math.random() * 200)}px`;

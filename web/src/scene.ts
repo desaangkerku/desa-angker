@@ -12,6 +12,7 @@ import type { Acara } from './acara';
 import { MANUSIA_SALJU, POHON_NATAL, SPANDUK_TAHUN, buatDekorasi } from './dekorasi';
 import { BAMBU, BUKIT, LUAS, POS, SAWAH, buatPinggiran } from './pinggiran';
 import { buatHewan } from './hewan';
+import { buatPedagangLewat } from './pedagang';
 import { suasana } from './langit';
 import { buatSamaran, samaranOcong, type Samaran } from './samaran';
 import { pasangTakut } from './takut';
@@ -56,7 +57,7 @@ export interface DesaScene {
   takuti: () => boolean;
   /** arah jalan relatif kamera, masing-masing -1..1 (y positif = maju) */
   setGerak: (x: number, y: number, lari?: boolean) => void;
-  /** dipanggil saat benda/tokoh terdekat berganti: id spot, 'mbah', 'ocong', 'bono', 'kucing', 'danau', 'kuburan', 'jalanraya', 'sawah', 'bambu', 'pos', 'pohonnatal', 'manusiasalju', 'spanduktahun', atau null */
+  /** dipanggil saat benda/tokoh terdekat berganti: id spot, 'mbah', 'ocong', 'bono', 'kucing', 'bakso', 'sate', 'danau', 'kuburan', 'jalanraya', 'sawah', 'bambu', 'pos', 'pohonnatal', 'manusiasalju', 'spanduktahun', atau null */
   onDekat: (cb: (id: string | null) => void) => void;
   /** gelembung obrolan sebentar di atas arwah: id penghuni, 'saya', 'ocong', atau 'mbah' */
   ucap: (id: string, teks: string) => void;
@@ -85,6 +86,8 @@ export interface Pemeran {
   warga: () => THREE.Object3D[];
   /** dipanggil tepat setelah tiap gambar selesai digambar (untuk memotret kanvas) */
   setelahGambar: (fn: ((kanvas: HTMLCanvasElement) => void) | null) => void;
+  /** tambahkan benda baru ke desa (tokoh/properti khusus video, misalnya arwah tukang dan rumah ghaib) */
+  tambah: (o: THREE.Object3D) => void;
 }
 
 /** Posisi tokoh yang bisa disorot kamera saat merekam video. */
@@ -356,6 +359,9 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
 
   const hewan = buatHewan();
   scene.add(hewan.group);
+  // Pedagang keliling: Mas Bakso (siang) dan Pak Sate (malam) sesekali lewat
+  const pedagang = buatPedagangLewat((el, tinggi, induk) => { const tag = new CSS2DObject(el); tag.position.set(0, tinggi, 0); induk.add(tag); });
+  scene.add(pedagang.group);
 
   // Other residents: online ones mirror their owner, offline ones stroll by themselves
   const lainGroup = new THREE.Group();
@@ -479,6 +485,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     { id: 'ocong', pos: () => (siang ? jemuran.group.position : ocong.position), r: 2.8, ada: () => true },
     { id: 'bono', pos: () => bono.group.position, r: 2.8, ada: () => !!siang && !takut.aktif() },
     { id: 'kucing', pos: () => hewan.kucing.position, r: 2, ada: () => true },
+    { id: 'bakso', pos: () => pedagang.pos(), r: 2.6, ada: () => pedagang.aktif() === 'bakso' },
+    { id: 'sate', pos: () => pedagang.pos(), r: 2.6, ada: () => pedagang.aktif() === 'sate' },
     { id: 'danau', pos: () => titikDanau, r: DANAU.r + 2.4, ada: () => true },
     ...titikKubur.map((q, i) => ({ id: 'kuburan', pos: () => q, r: KUBURAN[i].n > 4 ? 4.6 : 2.6, ada: () => true })),
     ...([['sawah', SAWAH, 9.5], ['bambu', BAMBU, 5], ['pos', POS, 4]] as const).map(([id, q, r]) => ({ id, pos: () => new THREE.Vector3(q.x, 0, q.z), r, ada: () => true })),
@@ -542,6 +550,53 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
 
   // Ocong hops between spots along a loop
   const route = [new THREE.Vector3(0, 0, 7), new THREE.Vector3(2, 0, 4), new THREE.Vector3(-4, 0, 3), new THREE.Vector3(0, 0, -1)];
+
+  // Mbah Kunci berkeliling desa: jalan pelan dari tempat ke tempat, berhenti sebentar di tiap tempat
+  const MBAH_RUTE: [number, number, number][] = [ // x, z, lama berhenti (detik); 0 = hanya titik belok
+    [7.4, 9.4, 10], [4.5, 8.0, 0], [0.5, 6.8, 8], [-1.5, 5.2, 0], [-5.2, 4.8, 8], [-7.5, 8.5, 0], [-9.6, 11.6, 9],
+    [-4.5, 8.2, 0], [0.2, 2.0, 0], [3.4, 0.4, 8], [7.5, 0.8, 0], [11.4, 3.6, 9], [9.6, 6.4, 0],
+  ];
+  const KEC_MBAH = 1.05;
+  const langkahMbah: { dari: THREE.Vector3; ke: THREE.Vector3; mulai: number; jalan: number; henti: number }[] = [];
+  let putaranMbah = 0;
+  MBAH_RUTE.forEach(([x, z, h], i) => {
+    const [x2, z2] = MBAH_RUTE[(i + 1) % MBAH_RUTE.length];
+    const dari = new THREE.Vector3(x, 0, z), ke = new THREE.Vector3(x2, 0, z2);
+    const jalan = dari.distanceTo(ke) / KEC_MBAH;
+    langkahMbah.push({ dari, ke, mulai: putaranMbah, jalan, henti: h });
+    putaranMbah += h + jalan;
+  });
+  let arahMbah = 0.6;
+  function gerakMbah(t: number, dt: number) {
+    const w = (t + 4) % putaranMbah;
+    const l = langkahMbah.find(q => w >= q.mulai && w < q.mulai + q.henti + q.jalan) ?? langkahMbah[0];
+    const lokal = w - l.mulai, berjalan = lokal >= l.henti;
+    const k = berjalan ? (lokal - l.henti) / l.jalan : 0;
+    const halus = k * k * (3 - 2 * k) * 0.3 + k * 0.7; // mulai dan berhenti tidak menyentak
+    mbah.group.position.lerpVectors(l.dari, l.ke, halus);
+    // jalan: menghadap arah langkah; berhenti: menoleh ke arah kamera (sedikit menyerong)
+    const keKamera = Math.atan2(camera.position.x - mbah.group.position.x, camera.position.z - mbah.group.position.z);
+    const langkah = Math.atan2(l.ke.x - l.dari.x, l.ke.z - l.dari.z);
+    const tujuan = berjalan ? langkah + Math.sin(keKamera - langkah) * 0.35 : keKamera - 0.25;
+    arahMbah += Math.atan2(Math.sin(tujuan - arahMbah), Math.cos(tujuan - arahMbah)) * Math.min(1, dt * 3);
+    mbah.group.rotation.y = arahMbah;
+    const b = mbah.bagian?.badan;
+    if (b) {
+      b.position.y = berjalan ? Math.abs(Math.sin(t * 5.2)) * 0.05 : 0;
+      b.rotation.x = berjalan ? 0.06 : 0;
+      b.rotation.z += berjalan ? Math.sin(t * 5.2) * 0.05 : 0;
+    }
+  }
+  if (import.meta.env.DEV) Object.assign(window, { __peta: () => ({ rintangan, spot: spots.map(q => ({ id: q.id, x: q.x, z: q.z, tipe: q.tipe })), luas: LUAS }) });
+  if (import.meta.env.DEV) { // pemeriksaan untuk pengembang: rute tidak menembus pohon/rumah
+    setTimeout(() => langkahMbah.forEach((q, i) => {
+      const garis = new THREE.Line3(q.dari, q.ke), dekat = new THREE.Vector3();
+      for (const o of [...rintangan, ...titikSpot]) {
+        garis.closestPointToPoint(new THREE.Vector3(o.x, 0, o.z), true, dekat);
+        if (Math.hypot(dekat.x - o.x, dekat.z - o.z) < o.r + 0.35) console.warn('rute Mbah menabrak', i, o);
+      }
+    }), 500);
+  }
   let leg = 0;
   let legT = 0;
 
@@ -611,7 +666,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     for (let i = 0; i < N; i++) p.setY(i, 0.6 + ((Math.sin(t * 0.6 + i) + 1) / 2) * 3.5);
     p.needsUpdate = true;
 
-    if (!dikendali) mbah.animate(t);
+    if (!dikendali) { mbah.animate(t); gerakMbah(t, dt); }
     if (siang && !dikendali) {
       jemuran.animate(t);
       if (takut.aktif()) takut.animate(t, dt);
@@ -632,6 +687,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     }
     arwahModel?.animate(t);
     hewan.animate(t);
+    pedagang.sembunyikan(dikendali);
+    pedagang.animate(t);
     alam.animate(t);
     animasiLain(t, dt);
     if (dekorasi.animate(t, dt, controls.target, suasana(jamKini).malam > 0.45 ? acara.kembangApi : 0, camera)) letusCb();
@@ -692,6 +749,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       wisps.visible = s.malam > 0.05;
       terapkanMalam(s.malam);
       hewan.setMalam(s.malam);
+      pedagang.setMalam(s.malam);
       alam.setMalam(s.malam);
       pinggiran.setMalam(s.malam);
       if (acara.natal) { // tanah dan jalan setapak tertutup salju tipis
@@ -781,6 +839,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     onGeser(cb) { controls.addEventListener('start', cb); },
     pemeran: () => ({
       mbah, ocong: ocongModel, bono, jemuran,
+      tambah(o) { scene.add(o); },
       kendali(ya) {
         dikendali = ya;
         if (ya) { if (takut.aktif()) takut.selesai(); ocong.scale.setScalar(1); ocong.rotation.set(0, 0, 0); }

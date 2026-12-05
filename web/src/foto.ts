@@ -1,5 +1,6 @@
 // Potret hantu (PNG transparan) yang dirender sekali dari model 3D, untuk kartu, pilih wujud, dan klasemen.
 import * as THREE from 'three';
+import { buatPedagang } from './pedagang';
 import { HANTU, type HantuId } from './hantu';
 import { buatArwah } from './arwah';
 import { DANAU, KUBURAN, RAMBU, buatAlam } from './alam';
@@ -84,7 +85,8 @@ export function fotoTempat(id: string, gelap: boolean): string | null {
     const matahari = new THREE.DirectionalLight(gelap ? 0xa9c8ff : 0xfff0dc, gelap ? 2.3 : 2.4);
     matahari.position.set(3, 6, 5);
     const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 80);
-    const [pos, lihat] = PANDANG[id] ?? [id === 'kucing' ? [0.9, 1.1, 3.2] : [1, 1.9, 5.4], [0, id === 'kucing' ? 0.55 : 1.3, 0]];
+    const pedagang = id === 'bakso' || id === 'sate';
+    const [pos, lihat] = PANDANG[id] ?? (pedagang ? [[3.4, 2.1, 4.4], [0, 1.1, 0.7]] : [id === 'kucing' ? [0.9, 1.1, 3.2] : [1, 1.9, 5.4], [0, id === 'kucing' ? 0.55 : 1.3, 0]]);
     camera.position.set(...pos);
     camera.lookAt(...lihat);
     const tanah = new THREE.Mesh(new THREE.CircleGeometry(60, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: gelap ? 0x2c4d3c : 0x7fae5c, roughness: 1 }));
@@ -102,6 +104,10 @@ export function fotoTempat(id: string, gelap: boolean): string | null {
       if (a.tahunBaru) hias.setTahun(a.tahunBaru);
       hias.natal.remove(hias.natal.children[2]); // tanpa butir salju
       scene.add(hias.natal, hias.tahun);
+    } else if (pedagang) {
+      const p = buatPedagang(id);
+      p.animate(0.5, false);
+      scene.add(p.group);
     } else if (id === 'kucing') {
       const k = kucing().group;
       k.position.set(0, 0, 0);

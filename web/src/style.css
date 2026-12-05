@@ -266,6 +266,9 @@ button, input, select { font: inherit; color: inherit; }
 .jam span { font-size: 13px; font-weight: 800; color: var(--glow); }
 .jam-kabar { margin: 2px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.4; color: var(--muted); }
 .name-label.bono { background: #ffc928; }
+.name-label.pedagang { border-radius: 12px; color: #1a120a; }
+.name-label.pedagang.bakso { background: #9fd3ff; }
+.name-label.pedagang.sate { background: #ffb36b; }
 .name-label { white-space: pre-line; text-align: center; line-height: 1.3; width: max-content; }
 .name-label.bono, .name-label.arwah { border-radius: 12px; }
 

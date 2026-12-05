@@ -5,9 +5,12 @@
 import * as THREE from 'three';
 import type { Pemeran } from './scene';
 import { bola, m, mesh } from './hantu3d';
+import { buatArwahTukang, buatKentongan, buatRumahGhaib, buatTandaKeramat, type ArwahTukang } from './tukang';
+import { buatKapak, buatPohonTebang } from './proyek';
 
-export type Siapa = 'mbah' | 'ocong' | 'bono';
-export const SIAPA: Siapa[] = ['mbah', 'ocong', 'bono'];
+/** tukang = rombongan arwah tukang dari desa sebelah (mandor arwah + 2 pekerja), hanya muncul malam hari */
+export type Siapa = 'mbah' | 'ocong' | 'bono' | 'tukang';
+export const SIAPA: Siapa[] = ['mbah', 'ocong', 'bono', 'tukang'];
 
 /** Aksi tokoh. Kunci = nama di rencana; teks = penjelasan untuk AI penyusun rencana (bot Telegram). */
 export const AKSI = {
@@ -33,6 +36,9 @@ export const AKSI = {
   lompat: 'melompat-lompat girang',
   nyamar: 'menyamar jadi guling di jemuran, sesekali membuka mata (Ocong)',
   menakuti: 'meloncat dari persembunyian mengagetkan, "BAA!" (Ocong)',
+  panggil: 'memukul kentongan tiga kali memanggil arwah tukang (Mbah Kunci, malam)',
+  tebang: 'menebang pohon dengan kapak: TOK... TOK... lalu pohonnya tumbang BRUKK (Pak Bono, di lokasi proyek; kalau pohonnya sudah tumbang, ia memotong-motong batangnya jadi tumpukan kayu)',
+  bangun: 'membangun rumah ghaib super cepat seperti timelapse: papan beterbangan, rumah bercahaya muncul satu per satu (arwah tukang, malam)',
 } as const;
 export type Aksi = keyof typeof AKSI;
 
@@ -46,7 +52,13 @@ export const LOKASI = {
   kuburan: { pusat: [-11.2, 13.4], depan: 0.4, teks: 'kuburan desa' },
   danau: { pusat: [13.2, 2.2], depan: 0.9, teks: 'tepi danau' },
   tengah: { pusat: [0.5, 5.5], depan: 0.4, teks: 'jalan setapak di tengah desa' },
+  kavling: { pusat: [-18.4, -5.4], depan: 1.5, teks: 'kavling Blok Rawa, lahan rumah ghaib para arwah' },
+  proyek: { pusat: [27, 10], depan: -1.15, teks: 'Zona Proyek Pak Bono di timur desa dekat jalan raya, tempat pohon yang ditebang' },
 } as const;
+/** Kavling Blok Rawa tempat rumah ghaib dibangun (urut dari yang paling dekat panggung). */
+const KAVLING: [number, number][] = [[-22.75, -5.25], [-22.75, -1.75], [-22.75, -8.75], [-26.25, -5.25], [-26.25, -1.75], [-26.25, -8.75]];
+/** Rumah yang berdiri per satu adegan "bangun". */
+const RUMAH_PER_ADEGAN = 3;
 export type Lokasi = keyof typeof LOKASI;
 
 export interface Pemain { siapa: Siapa; aksi: Aksi }
@@ -68,6 +80,17 @@ interface Aktor {
   aksi: Aksi; dari: THREE.Vector3; ke: THREE.Vector3; hadap: number; lihat: THREE.Vector3 | null; tampil: boolean;
 }
 
+/** Detik pukulan kentongan di aksi "panggil". (Sama dengan bunyi di rekam/musik.mjs.) */
+const PUKUL = [0.45, 1.05, 1.65];
+/** Irama aksi "tebang": bacokan pertama, jarak antar-bacokan, detik pohon mulai rebah, lama rebah.
+ *  (Sama dengan bunyi TOK dan BRUKK di rekam/musik.mjs.) */
+export const TEBANG = { awal: 0.55, jarak: 0.65, rebah: (lama: number) => Math.max(1.6, lama - 1.4), jatuh: 0.85 };
+/** Detik-detik bacokan dalam adegan tebang sepanjang `lama`; batang = memotong pohon yang sudah rebah (tidak ada yang tumbang). */
+export function bacokan(lama: number, batang: boolean) {
+  const akhir = batang ? lama - 0.6 : TEBANG.rebah(lama) - 0.15, hasil: number[] = [];
+  for (let d = TEBANG.awal; d < akhir; d += TEBANG.jarak) hasil.push(d);
+  return hasil;
+}
 const halus = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 const batas = (x: number) => Math.min(1, Math.max(0, x));
 const sudutKe = (dari: THREE.Vector3, ke: THREE.Vector3) => Math.atan2(ke.x - dari.x, ke.z - dari.z);
@@ -87,6 +110,67 @@ function buatMulut(kepala: THREE.Object3D, y: number, z: number, r: number) {
 export function buatPanggung(p: Pemeran) {
   const mb = p.mbah.bagian!, oc = p.ocong.bagian!, bb = p.bono.bagian;
   const awal = () => ({ aksi: 'diam' as Aksi, dari: new THREE.Vector3(), ke: new THREE.Vector3(), hadap: 0, lihat: null, tampil: false });
+  // Rombongan arwah tukang: mandor di depan, dua pekerja bercaping di belakang kiri-kanan
+  const rombongan = new THREE.Group();
+  const mandor = buatArwahTukang(true);
+  const pekerja: ArwahTukang[] = [buatArwahTukang(false, 0xc6f2ff), buatArwahTukang(false, 0xd8ffd0)];
+  const letakPekerja = [new THREE.Vector3(1.15, 0, -0.75), new THREE.Vector3(-1.15, 0, -0.75)];
+  rombongan.add(mandor.group);
+  pekerja.forEach((w, i) => { w.group.position.copy(letakPekerja[i]); rombongan.add(w.group); });
+  rombongan.visible = false;
+  p.tambah(rombongan);
+  const dasarPekerja = new Map<THREE.Object3D, Pose>();
+  for (const w of pekerja) rekamPose(dasarPekerja, w.group, w.badan, w.kepala, w.kiri, w.kanan);
+  // Rumah ghaib di kavling (malam) dan tanda keramatnya (siang); muncul setelah dibangun dan tetap ada sampai video selesai
+  const rumah = KAVLING.map(([x, z], i) => {
+    const r = buatRumahGhaib(i % 2 ? 0x9affc2 : 0x7affd0), tanda = buatTandaKeramat();
+    r.group.position.set(x, 0, z);
+    r.group.rotation.y = Math.PI / 2 + (i % 3 - 1) * 0.12; // pintu menghadap ke timur (ke panggung)
+    tanda.position.set(x, 0, z);
+    tanda.rotation.y = r.group.rotation.y;
+    r.bangun(0, 0); tanda.visible = false;
+    p.tambah(r.group); p.tambah(tanda);
+    return { ...r, tanda };
+  });
+  let rumahAwal = 0, rumahTarget = 0, pemainLalu: Pemain[] | null = null;
+  // Papan kayu yang beterbangan saat membangun
+  const papan = Array.from({ length: 7 }, () => {
+    const o = mesh(new THREE.Group(), new THREE.BoxGeometry(0.9, 0.07, 0.2), m(0xc9a06a, { emissive: 0x2a6a50, emissiveIntensity: 0.5 }));
+    o.removeFromParent(); o.visible = false; p.tambah(o);
+    return o;
+  });
+  // Kentongan Mbah dan gelombang panggilan yang menyebar tiap pukulan
+  const kentongan = buatKentongan();
+  kentongan.position.set(0.48, -0.3, 0.26); // menggantung di bawah genggaman tangan kiri
+  kentongan.rotation.set(0.1, 0, 0.1);
+  kentongan.visible = false;
+  mb.kiri?.add(kentongan);
+  const gelombang = Array.from({ length: 3 }, () => {
+    const o = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 48), new THREE.MeshBasicMaterial({ color: 0x8affd6, transparent: true, opacity: 0, depthWrite: false }));
+    o.rotation.x = Math.PI / 2; o.visible = false; p.tambah(o);
+    return o;
+  });
+  // Pohon yang ditebang Pak Bono di zona proyek, dan kapaknya
+  const pohon = buatPohonTebang();
+  {
+    const L = LOKASI.proyek, d = new THREE.Vector3(Math.sin(L.depan), 0, Math.cos(L.depan)), kn = new THREE.Vector3(d.z, 0, -d.x);
+    const titik = new THREE.Vector3(L.pusat[0], 0, L.pusat[1]).addScaledVector(kn, -0.7);
+    // cari tanah lapang untuk pohon dan tempat Pak Bono di sampingnya
+    cari: for (let d = 0; d <= 4; d += 0.5) for (let i = 0; i < (d ? 12 : 1); i++) {
+      const x = titik.x + Math.sin(i * Math.PI / 6) * d, z = titik.z + Math.cos(i * Math.PI / 6) * d;
+      if (p.lapang(x, z, 1.2) && p.lapang(x + kn.x * 1.35, z + kn.z * 1.35, 0.6)) { titik.set(x, 0, z); break cari; }
+    }
+    pohon.group.position.copy(titik);
+    pohon.group.userData.bono = pohon.group.position.clone().addScaledVector(kn, 1.35); // tempat Pak Bono berdiri saat menebang
+    pohon.group.rotation.y = Math.atan2(kn.x, kn.z); // sisi takik (+z) menghadap Pak Bono, rebah menjauhi kamera
+  }
+  p.tambah(pohon.group);
+  let tebangLalu = false, tebangKini = false, arahDipilih = false;
+  const kapak = buatKapak();
+  kapak.position.set(-0.01, -0.21, 0.58);
+  kapak.rotation.set(1.86, 0, 0);
+  kapak.visible = false;
+  bb.kanan.add(kapak);
   const aktor: Record<Siapa, Aktor> = {
     mbah: { siapa: 'mbah', akar: p.mbah.group, skala: 1.15, kepalaY: 1.62 * 1.15, badan: mb.badan, kepala: mb.kepala, kiri: mb.kiri, kanan: mb.kanan,
       kedip: p.mbah.kedip, mulut: buatMulut(mb.kepala, -0.2, 0.5, 0.11), dasar: new Map(), ...awal() },
@@ -94,6 +178,8 @@ export function buatPanggung(p: Pemeran) {
       kedip: p.ocong.kedip, mulut: buatMulut(oc.kepala, -0.18, 0.76, 0.1), dasar: new Map(), ...awal() },
     bono: { siapa: 'bono', akar: p.bono.group, skala: 1.1, kepalaY: 1.58 * 1.1, badan: bb.badan, kepala: bb.kepala, kiri: bb.kiri, kanan: bb.kanan, kaki: bb.kaki,
       helm: bb.helm, papan: bb.papan, kedip: p.bono.kedip, kaget: bb.kaget, mulut: buatMulut(bb.kepala, -0.17, 0.5, 0.1), dasar: new Map(), ...awal() },
+    tukang: { siapa: 'tukang', akar: rombongan, skala: 1.1, kepalaY: (1.5 + 0.35) * 1.1, badan: mandor.badan, kepala: mandor.kepala, kiri: mandor.kiri, kanan: mandor.kanan,
+      kedip: mandor.kedip, mulut: buatMulut(mandor.kepala, -0.15, 0.41, 0.08), dasar: new Map(), ...awal() },
   };
   for (const a of Object.values(aktor)) {
     rekamPose(a.dasar, a.badan, a.kepala, a.kiri, a.kanan, a.ujung, a.helm, a.papan, ...(a.kaki ?? []));
@@ -106,11 +192,12 @@ export function buatPanggung(p: Pemeran) {
   const depan = new THREE.Vector3(), kanan = new THREE.Vector3(), pusat = new THREE.Vector3();
 
   /** Titik lapang terdekat (pohon dan bangunan dihindari). */
+  const bebas = (x: number, z: number, r: number) => p.lapang(x, z, r) && Math.hypot(x - pohon.group.position.x, z - pohon.group.position.z) > 0.8 + r;
   function lapang(v: THREE.Vector3, r = 0.7) {
-    if (p.lapang(v.x, v.z, r)) return v;
+    if (bebas(v.x, v.z, r)) return v;
     for (let d = 0.4; d <= 3.2; d += 0.4) for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2, x = v.x + Math.sin(a) * d, z = v.z + Math.cos(a) * d;
-      if (p.lapang(x, z, r)) return v.set(x, 0, z);
+      if (bebas(x, z, r)) return v.set(x, 0, z);
     }
     return v;
   }
@@ -141,11 +228,23 @@ export function buatPanggung(p: Pemeran) {
     depan.set(Math.sin(L.depan), 0, Math.cos(L.depan));
     kanan.set(depan.z, 0, -depan.x);
     nyamar = pemain.some(x => x.siapa === 'ocong' && x.aksi === 'nyamar');
-    const berdiri = pemain.filter(x => !(x.siapa === 'ocong' && x.aksi === 'nyamar'));
+    // arwah tukang tidak tampak di siang hari
+    const berdiri = pemain.filter(x => !(x.siapa === 'ocong' && x.aksi === 'nyamar') && !(x.siapa === 'tukang' && waktuSiang));
     // Di jemuran guling tetap di tengah, tokoh berdiri di kiri dan kanannya supaya gulingnya terlihat
     const di = lokasi === 'jemuran' ? (nyamar || siang ? [2.6, -2.6, 4.2] : [-1.4, 1.4, 3]) : berdiri.length === 1 ? [0] : berdiri.length === 2 ? [-1.15, 1.15] : [-2.2, 0, 2.2];
     const maju = lokasi === 'jemuran' ? 1.4 : 0;
     for (const a of Object.values(aktor)) a.tampil = false;
+    // Rumah ghaib: yang sudah jadi di adegan sebelumnya tetap berdiri; adegan "bangun" menambah beberapa rumah
+    // (adegan yang sama bisa diatur dua kali: sekali untuk memilih kamera, sekali lagi setelah kamera dipilih)
+    if (pemain !== pemainLalu) {
+      pemainLalu = pemain;
+      rumahAwal = rumahTarget;
+      if (!siang && pemain.some(x => x.siapa === 'tukang' && x.aksi === 'bangun')) rumahTarget = Math.min(rumah.length, rumahAwal + RUMAH_PER_ADEGAN);
+      // pohon proyek: sekali ditebang tetap tumbang sampai video selesai
+      tebangLalu = tebangKini;
+      if (!tebangLalu) arahDipilih = false;
+      if (pemain.some(x => x.siapa === 'bono' && x.aksi === 'tebang')) tebangKini = true;
+    }
     berdiri.forEach((x, i) => {
       const a = aktor[x.siapa];
       a.tampil = true;
@@ -160,6 +259,7 @@ export function buatPanggung(p: Pemeran) {
         a.dari.copy(ujung); a.ke.copy(tempatnya).multiplyScalar(2).sub(ujung);
       }
       if (x.aksi === 'kabur') a.ke.copy(jalurLapang(tempatnya, sisi, [9, 7, 5], -0.45));
+      if (x.aksi === 'tebang' && x.siapa === 'bono') { a.ke.copy(pohon.group.userData.bono); a.dari.copy(a.ke); }
       if (x.aksi === 'curiga') { a.dari.copy(tempatnya).addScaledVector(kanan, sisi * 1.6); }
       if (x.aksi === 'menakuti') { // meloncat dari samping (atau dari jemuran) ke depan tokoh lain
         const korban = berdiri.find(y => y.siapa !== x.siapa);
@@ -171,10 +271,12 @@ export function buatPanggung(p: Pemeran) {
     });
     // jangan berdempetan: dorong tokoh yang terlalu dekat satu sama lain
     const tegak = berdiri.map(x => aktor[x.siapa]).filter(a => a.aksi !== 'menakuti');
+    const menebang = aktor.bono.tampil && aktor.bono.aksi === 'tebang';
     for (let n = 0; n < 3; n++) for (const a of tegak) for (const b of tegak) {
       if (a === b) continue;
-      const j = a.ke.distanceTo(b.ke);
-      if (j < 2.2) { const dorong = a.ke.clone().sub(b.ke).setY(0).normalize().multiplyScalar((2.2 - j) / 2); if (!dorong.lengthSq()) dorong.copy(kanan); a.ke.add(dorong); if (a.aksi !== 'masuk') a.dari.add(dorong); }
+      const j = a.ke.distanceTo(b.ke), perlu = a.siapa === 'tukang' || b.siapa === 'tukang' ? 3.6 : 2.2; // rombongan tukang lebih lebar
+      if (j < perlu) { const dorong = a.ke.clone().sub(b.ke).setY(0).normalize().multiplyScalar((perlu - j) / 2); if (!dorong.lengthSq()) dorong.copy(kanan); a.ke.add(dorong); if (a.aksi !== 'masuk') a.dari.add(dorong); }
+      if (menebang) { aktor.bono.ke.copy(pohon.group.userData.bono); aktor.bono.dari.copy(aktor.bono.ke); } // Pak Bono tetap di samping pohonnya
     }
     // Arah hadap: ke kamera, sedikit menyerong ke lawan bicara; yang dilihat: tokoh lain atau guling
     for (const x of berdiri) {
@@ -185,14 +287,35 @@ export function buatPanggung(p: Pemeran) {
       const keKamera = kameraDari ? sudutKe(a.ke, kameraDari) : L.depan;
       const keLawan = sasaran ? sudutKe(a.ke, sasaran) : keKamera;
       a.hadap = keKamera + beda(keKamera, keLawan) * (['tunjuk', 'curiga', 'menakuti', 'kaget', 'gemetar'].includes(x.aksi) ? 0.75 : 0.35);
+      if (x.aksi === 'tebang' && x.siapa === 'bono') { // menghadap pohon, sedikit menyerong ke kamera supaya wajahnya terlihat
+        const kePohon = sudutKe(a.ke, pohon.group.position);
+        a.hadap = kePohon + beda(kePohon, keKamera) * 0.5;
+      }
     }
     // langsung pindahkan ke titik awal, supaya kamera adegan ini membidik tempat yang benar sejak gambar pertama
     for (const a of Object.values(aktor)) if (a.tampil) { a.akar.position.copy(a.dari); a.akar.rotation.set(0, a.hadap, 0); a.akar.scale.setScalar(a.skala); }
     p.mbah.group.visible = aktor.mbah.tampil;
     p.bono.group.visible = aktor.bono.tampil;
     p.ocong.group.visible = aktor.ocong.tampil;
+    rombongan.visible = aktor.tukang.tampil;
+    kentongan.visible = aktor.mbah.tampil && aktor.mbah.aksi === 'panggil';
+    for (const o of papan) o.visible = false;
+    for (const o of gelombang) o.visible = false;
+    aturRumah(rumahTarget, 0);
+    kapak.visible = menebang;
+    pohon.atur({ getar: 0, jatuh: tebangLalu ? 1 : 0, kayu: tebangLalu && !menebang, t: 0 });
+    pohon.takik(0); pohon.serpih(0); pohon.debu(0);
     jemuran.group.visible = siang || nyamar || lokasi === 'jemuran';
     if (jemuran.isi) jemuran.isi.group.visible = nyamar || (siang && !aktor.ocong.tampil);
+  }
+
+  /** Tampilkan rumah ghaib (malam) atau tanda keramat (siang) sebanyak `jadi` (boleh pecahan: rumah terakhir sedang naik). */
+  function aturRumah(jadi: number, t: number) {
+    rumah.forEach((r, i) => {
+      const q = THREE.MathUtils.clamp(jadi - i, 0, 1);
+      if (siang) { r.bangun(0, t); r.tanda.visible = q >= 1; }
+      else { r.bangun(q, t); r.tanda.visible = false; }
+    });
   }
 
   /** Posisi kepala tokoh (untuk dibidik kamera). Ocong yang menyamar = guling di jemuran. */
@@ -215,6 +338,95 @@ export function buatPanggung(p: Pemeran) {
       if (nyamar && jemuran.isi) jemuran.isi.kedip?.((lokal % 3.2) > 2.1 && (lokal % 3.2) < 2.9 ? 1 : 0);
     }
     for (const a of Object.values(aktor)) if (a.tampil) gerakAktor(a, t, lokal, lama, kamera, bicara[a.siapa] ?? 0);
+    const membangun = aktor.tukang.tampil && aktor.tukang.aksi === 'bangun';
+    // rumah naik satu per satu selama adegan "bangun" (dipercepat seperti timelapse)
+    const jadi = membangun ? rumahAwal + (rumahTarget - rumahAwal) * batas((lokal - 0.3) / Math.max(1, lama - 0.8)) : rumahTarget;
+    aturRumah(jadi, t);
+    if (aktor.tukang.tampil) gerakPekerja(t, lokal, lama, jadi, membangun);
+    for (const o of papan) o.visible = false;
+    if (membangun) terbangkanPapan(t, jadi);
+    gerakGelombang(lokal);
+    gerakPohon(t, lokal, lama, kamera);
+  }
+
+  /** Pohon proyek: diam tegak, ditebang (bergetar tiap bacokan lalu rebah), atau sudah jadi tumpukan kayu. */
+  function gerakPohon(t: number, lokal: number, lama: number, kamera: THREE.Vector3) {
+    const menebang = aktor.bono.tampil && aktor.bono.aksi === 'tebang';
+    if (menebang && !tebangLalu && !arahDipilih) {
+      // rebah menjauhi kamera (supaya terlihat jatuh, bukan keluar layar); tetap begitu sampai video selesai
+      arahDipilih = true;
+      const o = pohon.group.position, jauh = new THREE.Vector3(o.x - kamera.x, 0, o.z - kamera.z).normalize();
+      const sisi = new THREE.Vector3().subVectors(o, aktor.bono.ke).setY(0).normalize();
+      const d = jauh.addScaledVector(sisi, -0.4); // condong ke belakang Pak Bono: tetap di dalam bingkai, nyaris mengenainya
+      pohon.arah(Math.atan2(d.x, d.z));
+    }
+    if (!menebang) { pohon.atur({ getar: 0, jatuh: tebangLalu ? 1 : 0, kayu: tebangLalu, t }); pohon.serpih(0); pohon.debu(0); return; }
+    const batang = tebangLalu, kena = bacokan(lama, batang), sudah = kena.filter(d => d <= lokal);
+    const lalu = sudah.length ? sudah[sudah.length - 1] : -9;
+    const rebah = TEBANG.rebah(lama), q = batang ? 1 : batas((lokal - rebah) / TEBANG.jatuh);
+    // rebah makin cepat, lalu memantul kecil saat menghantam tanah
+    const pantul = !batang && q >= 1 ? Math.sin(batas((lokal - rebah - TEBANG.jatuh) / 0.35) * Math.PI) * 0.06 : 0;
+    pohon.takik(sudah.length / Math.max(1, kena.length));
+    pohon.atur({ getar: Math.max(0, 1 - (lokal - lalu) / 0.35), jatuh: q * q - pantul, kayu: batang && lokal > lama - 0.45, t });
+    pohon.serpih((lokal - lalu) / 0.55);
+    pohon.debu(batang ? -1 : (lokal - rebah - TEBANG.jatuh) / 1.3);
+  }
+
+  /** Dua pekerja: melayang di belakang mandor; saat membangun mereka melesat bolak-balik ke rumah yang sedang naik sambil memalu. */
+  function gerakPekerja(t: number, lokal: number, lama: number, jadi: number, membangun: boolean) {
+    for (const [o, s] of dasarPekerja) { o.position.copy(s.p); o.rotation.copy(s.r); o.scale.copy(s.s); }
+    rombongan.updateMatrixWorld();
+    const sedang = rumah[Math.min(rumah.length - 1, Math.floor(jadi))];
+    pekerja.forEach((w, i) => {
+      w.kedip(t + i * 1.3);
+      w.badan.position.y += Math.sin(t * 2.4 + i * 2) * 0.08;
+      (w.group.userData.ekor as THREE.Object3D).rotation.z = Math.sin(t * 5 + i) * 0.35;
+      if (membangun && sedang && rumahTarget > rumahAwal && jadi < rumahTarget) {
+        // timelapse: pindah posisi cepat dan patah-patah (seperti gambar yang dipercepat) di sekitar rumah yang sedang dibangun
+        const langkahCepat = Math.floor(t * 7 + i * 3);
+        const sudut = (langkahCepat * 2.39 + i * Math.PI) % (Math.PI * 2);
+        const sasaran = sedang.group.position.clone().add(new THREE.Vector3(Math.sin(sudut) * 1.3, 0, Math.cos(sudut) * 1.3));
+        const lokalPos = rombongan.worldToLocal(sasaran).divideScalar(1);
+        const masuk = halus(lokal / 0.5);
+        w.group.position.lerpVectors(letakPekerja[i], lokalPos, masuk);
+        w.group.position.y = 0.4 + Math.abs(Math.sin(t * 9 + i)) * 0.5;
+        w.group.lookAt(rombongan.worldToLocal(sedang.group.position.clone().setY(0.6)));
+        w.kanan.rotation.x = -1.6 + Math.sin(t * 34 + i) * 0.9; // memalu sangat cepat
+        w.kiri.rotation.x = -0.9 + Math.sin(t * 17 + i) * 0.3;
+      } else {
+        w.group.rotation.y = Math.sin(t * 0.9 + i) * 0.25;
+        if (aktor.tukang.aksi === 'kaget' || aktor.tukang.aksi === 'lompat') w.group.position.y = Math.abs(Math.sin(t * 7 + i)) * 0.4;
+        w.kanan.rotation.x = -0.3 + Math.sin(t * 2 + i) * 0.15;
+      }
+    });
+    void lama;
+  }
+
+  /** Papan kayu terbang melengkung dari tumpukan di depan mandor ke rumah yang sedang naik. */
+  function terbangkanPapan(t: number, jadi: number) {
+    const i = Math.floor(jadi);
+    if (i >= rumahTarget || !rumah[i]) return;
+    const asal = aktor.tukang.akar.position.clone().add(new THREE.Vector3(-1.2, 0.5, 0));
+    const tuju = rumah[i].group.position.clone().setY(1.2);
+    papan.forEach((o, n) => {
+      const q = (t * 1.8 + n / papan.length) % 1;
+      o.visible = true;
+      o.position.lerpVectors(asal, tuju, q).add(new THREE.Vector3(Math.sin(n * 2.1) * 0.6 * (1 - q), Math.sin(q * Math.PI) * 2.4, Math.cos(n * 1.7) * 0.6 * (1 - q)));
+      o.rotation.set(t * 9 + n, t * 6 + n * 2, t * 4);
+    });
+  }
+
+  /** Gelombang hijau menyebar dari kentongan tiap kali dipukul (tok, tok, tok). */
+  function gerakGelombang(lokal: number) {
+    const a = aktor.mbah, aktif = a.tampil && a.aksi === 'panggil';
+    gelombang.forEach((o, n) => {
+      const q = (lokal - PUKUL[n] - 0.08) / 1.4;
+      o.visible = aktif && q > 0 && q < 1;
+      if (!o.visible) return;
+      o.position.set(a.akar.position.x, 0.12, a.akar.position.z); // riak di tanah, menyebar ke seluruh desa
+      o.scale.setScalar(0.6 + q * 9);
+      (o.material as THREE.MeshBasicMaterial).opacity = (1 - q) * 0.8;
+    });
   }
 
   function gerakAktor(a: Aktor, t: number, lokal: number, lama: number, kamera: THREE.Vector3, mulut: number) {
@@ -222,6 +434,7 @@ export function buatPanggung(p: Pemeran) {
     for (const [o, s] of a.dasar) { o.position.copy(s.p); o.rotation.copy(s.r); o.scale.copy(s.s); }
     a.kaget?.(false);
     if (a.helm) a.helm.visible = true;
+    if (a.papan) a.papan.visible = a.aksi !== 'tebang'; // papan jepit disimpan dulu saat memegang kapak
     const ak = a.akar, k = a.skala, p01 = batas(lokal / lama), b = a.badan, kp = a.kepala;
     ak.position.copy(a.ke);
     ak.rotation.set(0, a.hadap, 0);
@@ -237,6 +450,9 @@ export function buatPanggung(p: Pemeran) {
       } else if (a.siapa === 'mbah') {
         if (a.kiri) a.kiri.rotation.set(0, -1.1 * maju, 1.6 * kiri - 0.3);
         if (a.kanan) a.kanan.rotation.set(0, 0.9 * maju, -1.3 * kanan);
+      } else if (a.siapa === 'tukang') {
+        if (a.kiri) a.kiri.rotation.set(-0.6 * maju, 0, 2.2 * kiri);
+        if (a.kanan) a.kanan.rotation.set(-0.6 * maju, 0, -2.2 * kanan);
       }
     };
     const lihatKe = (sasaran: THREE.Vector3 | null, kuat = 1) => { // kepala menoleh ke sasaran (dalam batas leher)
@@ -253,6 +469,9 @@ export function buatPanggung(p: Pemeran) {
       } else if (a.siapa === 'mbah') { // bersarung: jalan bergoyang kiri-kanan
         b.rotation.z += Math.sin(f) * 0.07 * kuat;
         b.position.y += Math.abs(Math.sin(f)) * 0.05 * kuat;
+      } else if (a.siapa === 'tukang') { // arwah melayang: condong ke depan, ekor berkibar
+        b.rotation.x += 0.25 * kuat;
+        b.position.y += Math.sin(f * 0.5) * 0.08 * kuat;
       } else { // Ocong melompat
         const h = (f / Math.PI / 2) % 1;
         ak.position.y = h < 0.6 ? Math.sin((h / 0.6) * Math.PI) * 0.55 * kuat : 0;
@@ -462,8 +681,64 @@ export function buatPanggung(p: Pemeran) {
         mulut = 1;
         break;
       }
+      case 'panggil': { // tangan kiri memegang kentongan, tangan kanan memukulnya dengan kunci, tiga kali
+        lihatKe(kamera, 0.5);
+        if (a.siapa === 'mbah') {
+          // kentongan di depan dada; kunci diayun menyilang dari atas dan menghantam kentongan
+          if (a.kiri) a.kiri.rotation.set(0, -1.3, 0.05);
+          const pukul = PUKUL.reduce((n, d) => n + Math.max(0, 1 - Math.abs(lokal - d) / 0.16), 0);
+          if (a.kanan) a.kanan.rotation.set(0, 1.15, -1.0 + pukul * 0.75);
+          b.rotation.x += pukul * 0.06;
+          if (lokal > PUKUL[2] + 0.4) { kp.rotation.x -= 0.25 * halus((lokal - PUKUL[2] - 0.4) / 0.5); lengan(0.1, 0); if (a.kiri) a.kiri.rotation.set(0, -1.3, 0.05); } // menengadah menunggu
+        } else lengan(0.6, 0.6, 0.5);
+        mulut = Math.max(mulut, lokal < 2 ? 0.3 : 0);
+        break;
+      }
+      case 'bangun': { // mandor memberi aba-aba sambil membuka denah; pekerja diatur di gerakPekerja()
+        lihatKe(a.lihat ?? kamera, 0.4);
+        const aba = Math.sin(t * 14);
+        if (a.siapa === 'tukang') {
+          if (a.kiri) a.kiri.rotation.set(-0.9, 0, 0.3); // memegang denah
+          if (a.kanan) a.kanan.rotation.set(-1.2 + aba * 0.5, 0, -0.8 + aba * 0.4); // menunjuk ke sana-sini dengan cepat
+          b.rotation.y += Math.sin(t * 6) * 0.35;
+        } else { lengan(0.5 + aba * 0.3, 0.5 - aba * 0.3, 0.4); b.position.y += Math.abs(aba) * 0.04; }
+        mulut = Math.max(mulut, 0.5 + aba * 0.3);
+        break;
+      }
+      case 'tebang': { // mengayun kapak dari atas kepala ke batang pohon; setelah pohon rebah: mundur, puas, menyeka dahi
+        const batang = tebangLalu, kena = bacokan(lama, batang), selesai = batang ? lama - 0.6 : TEBANG.rebah(lama) - 0.15;
+        if (lokal < selesai && kena.length) {
+          // u = 0 tepat saat kapak mengenai batang
+          const u = (((lokal - TEBANG.awal) % TEBANG.jarak) + TEBANG.jarak) % TEBANG.jarak / TEBANG.jarak;
+          const ayun = lokal < TEBANG.awal - TEBANG.jarak * 0.25 ? halus(lokal / (TEBANG.awal - TEBANG.jarak * 0.25)) // angkat kapak pertama kali
+            : u < 0.15 ? 0 : u < 0.75 ? halus((u - 0.15) / 0.6) : 1 - Math.pow((u - 0.75) / 0.25, 2);
+          if (a.kanan) a.kanan.rotation.set(-0.35 - 2.55 * ayun, 0, 0.15);
+          if (a.kiri) a.kiri.rotation.set(-0.5 - 2.2 * ayun, 0.3, 0.5 - 0.2 * ayun); // tangan kiri ikut memegang gagang
+          b.rotation.x += 0.1 - 0.2 * ayun; // membungkuk saat membacok
+          b.rotation.y += -0.15 * ayun;
+          kp.rotation.x += 0.25 * (1 - ayun);
+          if (u < 0.15 && lokal > TEBANG.awal - 0.05) b.position.x += Math.sin(t * 80) * 0.02; // tangan bergetar kena batang
+          mulut = Math.max(mulut, u < 0.2 ? 0.7 : 0);
+        } else {
+          // pohon rebah: mundur selangkah, menengadah melihat pohon jatuh, lalu menyeka dahi dengan puas
+          const s = halus((lokal - selesai) / 0.5);
+          ak.position.addScaledVector(new THREE.Vector3(Math.sin(a.hadap), 0, Math.cos(a.hadap)), -0.35 * s);
+          if (lokal - selesai < 0.6) langkah(9, 0.6);
+          lihatKe(batang ? kamera : pohon.group.position, 0.6);
+          kp.rotation.x -= batang ? 0 : 0.35 * s * (1 - batas((lokal - selesai - 1.2) / 0.5));
+          if (a.kanan) a.kanan.rotation.set(0.25, 0, 0.15); // kapak diturunkan
+          if (a.kiri) a.kiri.rotation.set(-2.6 * halus((lokal - selesai - 0.9) / 0.4), 0, -0.6); // menyeka dahi
+          if (lokal - selesai > 0.9) kp.rotation.y += Math.sin(t * 6) * 0.1;
+          mulut = Math.max(mulut, lokal - selesai > 1 ? 0.35 : 0);
+        }
+        break;
+      }
       case 'nyamar':
         break;
+    }
+    if (a.siapa === 'tukang') { // arwah selalu melayang
+      ak.position.y += 0.35 + Math.sin(t * 2.1) * 0.08;
+      (mandor.group.userData.ekor as THREE.Object3D).rotation.z = Math.sin(t * 5) * 0.35;
     }
     // Mulut: terbuka sesuai suara
     const buka = mulut > 0 ? mulut * (0.55 + 0.45 * Math.abs(Math.sin(t * 13)) * Math.abs(Math.sin(t * 7.7 + 1))) : 0;
@@ -478,6 +753,8 @@ export function buatPanggung(p: Pemeran) {
     if (s === 'ocong' && nyamar && !a.tampil) return jemuran.group.rotation.y;
     return a.dari.distanceTo(a.ke) > 0.5 && a.aksi !== 'menakuti' ? sudutKe(a.dari, a.ke) : a.hadap;
   };
-  return { adegan, gerak, kepala, tampil, lintasan, wajah, aktor: (s: Siapa) => aktor[s] };
+  /** Properti video yang bisa menutupi kamera: pohon proyek selama masih tegak. */
+  const penghalang = () => tebangLalu ? [] : [{ x: pohon.group.position.x, z: pohon.group.position.z, r: 1.1, tinggi: 3.6 }];
+  return { adegan, gerak, kepala, tampil, lintasan, wajah, penghalang, aktor: (s: Siapa) => aktor[s] };
 }
 export type Panggung = ReturnType<typeof buatPanggung>;

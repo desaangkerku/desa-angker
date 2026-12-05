@@ -34,6 +34,8 @@ const TOKOH: Record<string, Tokoh> = {
     ? ['Sepi. Penghuninya lagi menyamar semua.', '(Rapi sekali. Siapa yang nyapu?)']
     : ['Semuanya kosong. Orangnya lagi pada jalan-jalan.', '“Lima menit lagi...” (suara dari dalam)', 'Permisi dulu, biar nggak disusul.'] },
   jalanraya: { nama: 'Jalan Raya Lama', tombol: 'Lihat', kata: () => ['Dulu ramai. Sekarang yang lewat cuma kabut.', 'KOTA 13 km. Anehnya, dari mana pun selalu 13 km.', 'Lumutnya lebih tua dari Mbah Kunci.'] },
+  bakso: { nama: 'Mas Bakso', tombol: 'Beli', kata: () => ['Satu mangkuk, ya? Eh… kamu bisa makan nggak sih?', 'Tiap lewat sini pelanggannya Mbah Kunci doang. Sama kucing.', 'Kemarin ada yang pesan bakso, pas saya noleh orangnya ilang. Mangkuknya juga.', 'Jangan bilang Pak Bono saya mangkal di sini, ya.'] },
+  sate: { nama: 'Pak Sate', tombol: 'Pesan', kata: () => ['Sepuluh tusuk, pakai lontong? Bayarnya pakai daun juga boleh, asal bukan daun kuburan.', 'Asapnya wangi, kan? Ocong tadi sampai lompat ke sini.', 'Saya jualan malam karena siang panas. Pelanggan malam di sini… agak dingin tangannya.', 'Kok dari tadi yang beli nggak napak tanah ya…'] },
   kucing: { nama: 'Kucing Hitam', tombol: 'Elus', kata: () => ['Meong.', '(Dia menatap Ocong lama sekali.)', '(Dia mendengkur. Mencurigakan.)'] },
 };
 
