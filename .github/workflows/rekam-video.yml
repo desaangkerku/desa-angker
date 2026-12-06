@@ -60,7 +60,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.VIDEO }}
-          path: web/rekam/hasil/${{ env.VIDEO }}.mp4
+          path: |
+            web/rekam/hasil/${{ env.VIDEO }}.mp4
+            web/rekam/hasil/${{ env.VIDEO }}-sampul.jpg
           retention-days: 14
       - name: Kirim ke Telegram
         env:
@@ -86,6 +88,12 @@ jobs:
             --form-string "duration=$LAMA" \
             -F "thumbnail=@sampul.jpg" \
             -F "video=@rekam/hasil/$VIDEO.mp4" > /dev/null
+          if [ -f "rekam/hasil/$VIDEO-sampul.jpg" ]; then
+            curl -sS --fail-with-body "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendPhoto" \
+              --form-string "chat_id=$PEMILIK_TELEGRAM" \
+              --form-string "caption=🖼️ Thumbnail (sampul) video: $JUDUL" \
+              -F "photo=@rekam/hasil/$VIDEO-sampul.jpg" > /dev/null || echo "Thumbnail gagal dikirim ke Telegram."
+          fi
           echo "Terkirim ke Telegram."
       - name: Unggah ke penyimpanan dan kabari bot
         if: github.event_name == 'repository_dispatch' && github.event.client_payload.unggah
@@ -95,6 +103,12 @@ jobs:
           echo "::add-mask::$UNGGAH"
           curl -sS --fail-with-body -X PUT -H "Content-Type: video/mp4" -H "x-upsert: true" \
             --data-binary "@rekam/hasil/$VIDEO.mp4" "$UNGGAH" > /dev/null
+          SAMPUL=$(jq -r '.client_payload.unggah_sampul // ""' "$GITHUB_EVENT_PATH")
+          if [ -n "$SAMPUL" ] && [ -f "rekam/hasil/$VIDEO-sampul.jpg" ]; then
+            echo "::add-mask::$SAMPUL"
+            curl -sS --fail-with-body -X PUT -H "Content-Type: image/jpeg" -H "x-upsert: true" \
+              --data-binary "@rekam/hasil/$VIDEO-sampul.jpg" "$SAMPUL" > /dev/null || echo "Sampul gagal diunggah, Reels memakai cover bawaan."
+          fi
           jq -c '{type: "VIDEO_SIAP", id: .client_payload.id, tiket: .client_payload.tiket}' "$GITHUB_EVENT_PATH" \
             | curl -sS --fail-with-body -X POST -H "Content-Type: application/json" --data-binary @- "$BALAS"
           echo
