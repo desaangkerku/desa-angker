@@ -54,7 +54,23 @@ export function buatMusik(rencana, berkas) {
       }
       sudahTebang = true;
     }
-    if (j > 0) wuss(awal[j] - 0.18, 0.5);
+    // Bunyi transisi mengikuti jenisnya (lihat src/rekam-pilihan.ts TRANSISI)
+    const tr = a.transisi;
+    if (j > 0 || tr) {
+      if (tr === 'geser_kanan') wuss(awal[j] - 0.15, 0.42, true);
+      else if (tr === 'geser_kiri' || tr === 'kabur' || !tr) wuss(awal[j] - 0.18, 0.5);
+      else if (tr === 'zoom_masuk' || tr === 'putar') { wuss(awal[j] - 0.3, 0.7); bunyi(awal[j] + 0.05, 0.6, 70, 0.18, 'hentak', 1); }
+      else if (tr === 'zoom_keluar' || tr === 'lingkaran') { wuss(awal[j] - 0.05, 0.55); bunyi(awal[j] + 0.1, 0.5, 880, 0.04, 'lonceng', 1); }
+      else if (tr === 'glitch') { kresek(awal[j], 0.38); bunyi(awal[j], 0.3, 1400, 0.03, 'gergaji', 1); }
+      else if (tr === 'kilat') { bunyi(awal[j], 0.25, 2400, 0.12, 'kayu', 1); bunyi(awal[j], 0.7, 90, 0.16, 'hentak', 1); }
+      else if (tr === 'tirai' || tr === 'hitam' || tr === 'asap') wuss(awal[j] - 0.1, 0.85);
+    }
+    // ketukan jari di layar HP, kartu hantu yang dibagikan, detak jantung, hujan, desis kaset
+    if (a.layar && a.gaya !== 'akhir') { const tk = awal[j] + Math.min(a.detik * 0.45, 2.2); bunyi(tk, 0.12, 1900, 0.16, 'kayu', 1); bunyi(tk + 0.02, 0.5, 1320, 0.05, 'lonceng', 1); }
+    if (a.deret && a.gaya !== 'akhir') { const jarak = Math.max(0.25, (a.detik - 1.6) / 6); for (let k = 0; k < 6; k++) bunyi(awal[j] + 0.45 + k * jarak, 0.4, 660 + k * 90, 0.07, 'lonceng', k % 2 ? 0.7 : 1.3); }
+    if (a.efek === 'horor') for (let d = 0.2; d < a.detik - 0.3; d += 0.84) { bunyi(awal[j] + d, 0.35, 55, 0.3, 'hentak', 1); bunyi(awal[j] + d + 0.22, 0.3, 50, 0.22, 'hentak', 1); }
+    if (a.efek === 'hujan') desis(awal[j], a.detik, 0.25, 0.5);
+    if (a.efek === 'vhs' || a.efek === 'kenangan') desis(awal[j], a.detik, 0.08, 0.9);
     if (a.gaya === 'besar') bunyi(awal[j], 0.9, 110, 0.22, 'hentak', 1);
     if (a.aksi === 'takuti') {
       for (const f of [233, 247, 349, 370]) bunyi(awal[j] + 0.9, 2.2, f, 0.07, 'gergaji', f > 300 ? 0.6 : 1.4);
@@ -86,15 +102,32 @@ export function buatMusik(rencana, berkas) {
       L[i] += v; R[i] += v * 0.85;
     }
   }
-  function wuss(mulai, lama) {
+  function wuss(mulai, lama, balik = false) {
     const a = Math.floor(Math.max(0, mulai) * SR), m = Math.min(n, a + Math.floor(lama * SR));
     let y1 = 0, y2 = 0;
     for (let i = a; i < m; i++) {
-      const p = (i - a) / (m - a);
+      const p = (i - a) / (m - a), arah = balik ? 1 - p : p;
       const fc = 300 + 2500 * Math.sin(p * Math.PI), q = 0.08 + fc / SR * 3;
       y1 += (rnd() - y1) * q; y2 += (y1 - y2) * q;
       const v = (y1 - y2) * Math.sin(p * Math.PI) * 0.9;
-      L[i] += v * (1 - p * 0.6); R[i] += v * (0.4 + p * 0.6);
+      L[i] += v * (1 - arah * 0.6); R[i] += v * (0.4 + arah * 0.6);
+    }
+  }
+  function kresek(mulai, lama) { // sinyal rusak: potongan derau yang putus-putus
+    const a = Math.floor(mulai * SR), m = Math.min(n, a + Math.floor(lama * SR));
+    for (let i = a; i < m; i++) {
+      if (Math.floor((i - a) / (SR * 0.03)) % 2) continue;
+      const v = rnd() * 0.35;
+      L[i] += v; R[i] += v * 0.7;
+    }
+  }
+  function desis(mulai, lama, kuat, halus) { // derau lembut (hujan / desis kaset)
+    const a = Math.floor(mulai * SR), m = Math.min(n, a + Math.floor(lama * SR));
+    let y = 0;
+    for (let i = a; i < m; i++) {
+      const t = (i - a) / SR, g = Math.min(1, t * 3, (m - i) / SR * 3);
+      y += (rnd() - y) * halus;
+      L[i] += y * kuat * g; R[i] += y * kuat * g * 0.9;
     }
   }
 
