@@ -9,6 +9,11 @@
   "manusiaKabur": 0,
   "pengumuman": [
     {
+      "tanggal": "2026-12-06",
+      "judul": "BARU: rumah ghaib dan bola energi",
+      "isi": "Tiap Kartu Arwah yang sudah terverifikasi dapat rumah ghaib sendiri di bloknya. Lihat alamatnya di tab Kartu Arwah. Di peta juga muncul bola energi tiap 15 menit: tekan Jalan lalu sentuh bolanya. Isinya untung-untungan, bisa bola emas +30, bisa juga bola kutukan yang mengurangi poin. Kumpulkan 80 Poin Seram untuk memilih wujud hantumu."
+    },
+    {
       "tanggal": "2026-12-02",
       "judul": "Desa ini mau digusur",
       "isi": "Developer PT Griya Mulus Sejahtera mau mengubah desa ini jadi perumahan dalam 30 hari. Bantu Mbah Kunci dan Ocong bikin desa makin angker. Follow @desa_angker.ku supaya jadi arwah penghuni, lalu komen spot angker apa yang harus dipasang besok."
@@ -62,14 +67,44 @@
     }
   ],
   "rencana": [
-    { "nama": "Sumur Tua", "tipe": "sumur", "catatan": "Usulan favorit Ocong" },
-    { "nama": "Pohon Beringin Besar", "tipe": "beringin", "catatan": "Menunggu komen" },
-    { "nama": "Makam Tua", "tipe": "makam", "catatan": "Menunggu komen" }
+    {
+      "nama": "Sumur Tua",
+      "tipe": "sumur",
+      "catatan": "Usulan favorit Ocong"
+    },
+    {
+      "nama": "Pohon Beringin Besar",
+      "tipe": "beringin",
+      "catatan": "Menunggu komen"
+    },
+    {
+      "nama": "Makam Tua",
+      "tipe": "makam",
+      "catatan": "Menunggu komen"
+    }
   ],
   "blok": [
-    { "id": "beringin", "nama": "Blok Beringin", "penghuni": 1, "mingguIni": 1, "kuncen": "Ocong" },
-    { "id": "sumur", "nama": "Blok Sumur", "penghuni": 0, "mingguIni": 0, "kuncen": null },
-    { "id": "rawa", "nama": "Blok Rawa", "penghuni": 0, "mingguIni": 0, "kuncen": null }
+    {
+      "id": "beringin",
+      "nama": "Blok Beringin",
+      "penghuni": 1,
+      "mingguIni": 1,
+      "kuncen": "Ocong"
+    },
+    {
+      "id": "sumur",
+      "nama": "Blok Sumur",
+      "penghuni": 0,
+      "mingguIni": 0,
+      "kuncen": null
+    },
+    {
+      "id": "rawa",
+      "nama": "Blok Rawa",
+      "penghuni": 0,
+      "mingguIni": 0,
+      "kuncen": null
+    }
   ],
   "pasukan": {
     "pocong": 1,
