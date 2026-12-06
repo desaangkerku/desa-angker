@@ -1,0 +1,19 @@
+{
+  "judul": "Cara Punya Rumah Ghaib + Bola Energi",
+  "jam": 21,
+  "warga": 6,
+  "sampul": { "teks": "PUNYA RUMAH\nGHAIB SENDIRI?", "emoji": "🏚️", "adegan": 0 },
+  "caption": "Cara jadi warga Desa Angker 👻\n\n1. Komen ARWAH\n2. Buka link dari DM, bikin Kartu Arwah\n3. Rumah ghaibmu langsung dibangun di desa\n\nBARU: kumpulkan bola energi di peta buat nambah Poin Seram. Hati-hati, ada bola kutukan 💀 Kumpulkan 80 poin lalu pilih wujud hantumu.\n\nKomen ARWAH sekarang 👇",
+  "adegan": [
+    { "detik": 4, "kamera": "dorong", "lokasi": "kavling", "pemain": [{ "siapa": "mbah", "aksi": "angkat_kunci" }], "teks": "Mau punya *rumah ghaib*\nsendiri? 🏚️", "gaya": "besar", "gerak": "banting", "transisi": "hitam", "suara": "Cu, mau punya rumah ghaib sendiri di Desa Angker? Gampang." },
+    { "detik": 3.6, "kamera": "dekat", "pemain": [{ "siapa": "mbah", "aksi": "bicara" }], "teks": "Langkah 1:\nKomen *ARWAH* 👇", "gerak": "label", "gambar": { "nama": "hp", "label": "ARWAH", "kata": "komen" }, "transisi": "geser_kiri", "suara": "Langkah pertama, komen arwah di video Mbah." },
+    { "detik": 4.6, "kamera": "lebar", "pemain": [{ "siapa": "mbah", "aksi": "tunjuk" }], "layar": { "halaman": "kartu" }, "teks": "Langkah 2: buka link DM,\nbikin *Kartu Arwah*", "gerak": "geser", "transisi": "zoom_keluar", "suara": "Mbah kirim link lewat DM. Buka, lalu bikin Kartu Arwah kamu." },
+    { "detik": 4.6, "kamera": "lebar", "pemain": [{ "siapa": "mbah", "aksi": "angguk" }], "layar": { "halaman": "rumah" }, "teks": "Rumah ghaibmu\nlangsung *dibangun* 🏠", "gerak": "pantul", "transisi": "geser_kanan", "suara": "Begitu kartumu sah, rumah ghaib atas namamu langsung dibangun." },
+    { "detik": 4.4, "kamera": "lebar", "pemain": [{ "siapa": "tukang", "aksi": "bangun" }], "teks": "Malam: rumah *bercahaya*\nSiang: tanda keramat", "gerak": "gelombang", "efek": "mimpi", "transisi": "asap", "suara": "Malam hari rumahnya bercahaya. Siang hari cuma kelihatan tanda keramat." },
+    { "detik": 3.4, "kamera": "kaget", "lokasi": "tengah", "pemain": [{ "siapa": "ocong", "aksi": "lompat" }], "teks": "FITUR BARU:\n*BOLA ENERGI* ✨", "gaya": "besar", "gerak": "banting", "transisi": "glitch", "zoom": "denyut", "suara": "Nah, ada yang baru, Cu. Bola energi!" },
+    { "detik": 4.6, "kamera": "lebar", "pemain": [{ "siapa": "ocong", "aksi": "lompat" }], "layar": { "halaman": "energi" }, "teks": "Tekan *Jalan*,\nsentuh bolanya", "gerak": "ketik", "transisi": "zoom_masuk", "suara": "Tekan tombol jalan, terbangkan arwahmu, lalu sentuh bolanya." },
+    { "detik": 4.8, "kamera": "sangat_dekat", "pemain": [{ "siapa": "mbah", "aksi": "tertawa" }], "teks": "Bisa *+30* 🌟\nbisa juga *kutukan* 💀", "gerak": "getar", "efek": "horor", "transisi": "kilat", "suara": "Isinya untung untungan. Bisa bola emas tiga puluh poin, bisa juga bola kutukan yang mengurangi poin." },
+    { "detik": 5.6, "kamera": "lebar", "pemain": [{ "siapa": "mbah", "aksi": "bicara" }], "deret": "hantu", "teks": "Kumpulkan *80 poin*,\npilih wujudmu!", "gerak": "label", "transisi": "tirai", "suara": "Kumpulkan delapan puluh poin, lalu pilih wujud hantumu sendiri. Mau jadi pocong, kuntilanak, atau tuyul?" },
+    { "detik": 4, "kamera": "akhir", "teks": "Komen *ARWAH*\nsekarang 👻", "gaya": "akhir", "transisi": "lingkaran", "suara": "Komen arwah sekarang, ya Cu." }
+  ]
+}
