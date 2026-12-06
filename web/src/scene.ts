@@ -69,6 +69,16 @@ export interface DesaScene {
   sutradara: (fn: Sutradara | null) => void;
   /** mode rekam video: tokoh utama untuk digerakkan sendiri (lihat panggung.ts) */
   pemeran: () => Pemeran;
+  /** tambahan peta (rumah warga, bola energi): benda baru, dipanggil tiap gambar dengan t, dt, dan kadar malam (0..1) */
+  tambahan: (o: THREE.Object3D, tiapGambar?: (t: number, dt: number, malam: number) => void) => void;
+  /** pohon, rumah, bukit, dan spot cerita yang harus dihindari benda baru */
+  rintangan: () => { rintangan: { x: number; z: number; r: number }[]; spot: { x: number; z: number }[] };
+  /** label yang menempel di benda (tampil di atas peta) */
+  label: (el: HTMLElement, induk: THREE.Object3D, tinggi: number) => void;
+  /** kamera meluncur ke titik ini */
+  fokusKe: (x: number, z: number, dekat?: boolean) => void;
+  /** posisi kamera dan titik yang dilihat sekarang */
+  kameraKini: () => { pos: THREE.Vector3; lihat: THREE.Vector3 };
 }
 
 /** Tokoh utama dan alat bantu untuk sutradara video. */
@@ -627,6 +637,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   new ResizeObserver(resize).observe(container);
   resize();
 
+  const tiapGambarTambahan: ((t: number, dt: number, malam: number) => void)[] = [];
+  let malamKini = 1;
   let sutradaraFn: Sutradara | null = null;
   let setelahGambar: ((kanvas: HTMLCanvasElement) => void) | null = null;
   /** mode rekam: tokoh utama diatur sutradara, tidak bergerak sendiri */
@@ -706,6 +718,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       controls.target.lerp(kameraTuju.target, k);
       if (camera.position.distanceTo(kameraTuju.pos) < 0.05) kameraTuju = null;
     }
+    for (const f of tiapGambarTambahan) f(t, dt, malamKini);
     if (sutradaraFn) sutradaraFn(t, dt, camera, controls.target, { ocong: ocong.position, mbah: mbah.group.position, bono: bono.group.position, jemuran: jemuran.group.position });
     // mode rekam: kamera film boleh dekat dan rendah, jadi batas jarak/sudut OrbitControls tidak dipakai
     if (sutradaraFn) camera.lookAt(controls.target);
@@ -732,6 +745,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     setWaktu(jam) {
       jamKini = jam;
       const s = suasana(jam);
+      malamKini = s.malam;
       (scene.background as THREE.Color).copy(s.langit);
       hemi.color.copy(s.hemi);
       hemi.groundColor.setHex(0x1a2a20).lerp(new THREE.Color(0x6f8a5c), 1 - s.malam);
@@ -872,6 +886,16 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       controls.enabled = !fn;
       focusTarget = kameraTuju = null;
     },
+    tambahan(o, tiapGambar) { scene.add(o); if (tiapGambar) tiapGambarTambahan.push(tiapGambar); },
+    rintangan: () => ({ rintangan, spot: titikSpot }),
+    label(el, induk, tinggi) { const tag = new CSS2DObject(el); tag.position.set(0, tinggi, 0); induk.add(tag); },
+    fokusKe(x, z, dekat = false) {
+      focusTarget = null;
+      const tuju = new THREE.Vector3(x, 0, z), arah = camera.position.clone().sub(controls.target);
+      if (dekat) arah.setLength(Math.max(controls.minDistance + 4, 14));
+      kameraTuju = { pos: tuju.clone().add(arah), target: tuju };
+    },
+    kameraKini: () => ({ pos: camera.position, lihat: controls.target }),
     focusSpot(id) {
       const v = spotPos.get(id);
       if (!v) return;

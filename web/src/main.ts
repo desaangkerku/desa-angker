@@ -12,7 +12,9 @@ import { faseDari, jamWib, tulisJam, hariKe, sisaPenggusuran } from './waktu';
 import { acaraKini } from './acara';
 import { fotoHantu } from './foto';
 import { IKON } from './ikon';
-import { MODE, ambilKartu, ambilStatistik, buatKartu, checkin, bacaObrolan, hapusKartuLokal, kirimObrolan, memanggilOcong, panggilOcong, lihatArwah, lihatUndangan, pakaiUndangan, pilihWujud, ubahStatus, type Identitas, type Pesan, type Statistik, type Undangan } from './db';
+import { pasangRumahWarga } from './rumahwarga';
+import { pasangEnergi } from './energi';
+import { MODE, ENERGI, daftarRumah, ambilKartu, ambilStatistik, buatKartu, checkin, bacaObrolan, hapusKartuLokal, kirimObrolan, memanggilOcong, panggilOcong, lihatArwah, lihatUndangan, pakaiUndangan, pilihWujud, ubahStatus, type Identitas, type Pesan, type Statistik, type Undangan } from './db';
 
 const desa = { ...(desaJson as Desa), day: hariKe(), hariMenujuPenggusuran: sisaPenggusuran() }; // Day naik sendiri tiap tengah malam WIB
 
@@ -197,6 +199,23 @@ const daring = pasangDaring({
   },
 });
 
+// Rumah ghaib warga (satu per Kartu Arwah terverifikasi) dan bola energi
+const rumahWarga = pasangRumahWarga(scene);
+const energi = pasangEnergi(scene, teks => scene.ucap('saya', teks));
+/** Mode demo (hanya server pengembang, dipakai perekam video untuk tangkapan layar): data contoh, bukan data warga. */
+const DEMO = import.meta.env.DEV ? new URLSearchParams(location.search).get('demo') : null;
+const idRumahSaya = () => (DEMO ? 'demo' : kartu ? (MODE === 'lokal' ? 'lokal' : kartu.id ?? null) : null);
+const muatRumah = () => (DEMO ? Promise.resolve(rumahDemo()) : daftarRumah()).then(d => { if (d) rumahWarga.isi(d, idRumahSaya()); });
+setInterval(() => { if (!document.hidden) void muatRumah(); }, 120_000);
+energi.onAmbil(h => {
+  if (!kartu) return;
+  kartu = { ...kartu, poin: h.poin };
+  tampilkanArwah(kartu);
+  if (kartuTerbuka()) renderKartu();
+});
+if (import.meta.env.DEV) Object.assign(window, { __rumah: rumahWarga });
+const bolehEnergi = (k: KartuArwah | null) => !!k && !k.ditolak && (MODE === 'lokal' || k.terverifikasi);
+
 const tampilkanArwah = (k: KartuArwah) => {
   const h = hantuById(k.wujud);
   const level = levelOf(k).nomor >= 2 ? 2 : 1; // hanya menentukan tampilan selama belum punya wujud
@@ -221,7 +240,7 @@ const tutupUndangan = () => {
 // Link yang dibuka saat halaman ini sudah terbuka hanya mengganti #, jadi halaman dimuat ulang.
 window.addEventListener('hashchange', () => { if (location.hash.startsWith('#undang=')) location.reload(); });
 
-ambilKartu()
+(DEMO ? Promise.resolve(kartuDemo()) : ambilKartu())
   .then(async k => {
     kartu = k;
     if (kodeUndangan) {
@@ -235,11 +254,14 @@ ambilKartu()
     }
     if (k) tampilkanArwah(k);
     else scene.addArwah('Kamu (tamu)');
+    energi.setKartu(bolehEnergi(k));
+    void muatRumah();
   })
-  .catch(() => scene.addArwah('Kamu (tamu)'))
+  .catch(() => { scene.addArwah('Kamu (tamu)'); void muatRumah(); })
   .finally(() => {
     kartuSiap = true;
     if (undangan || undanganPesan) openTab('kartu');
+    if (DEMO) void jalankanDemo(DEMO);
     if (!panelNgobrol.hidden) renderNgobrol();
     if (!sheet.hidden && document.querySelector('.tabs .is-active')?.getAttribute('data-tab') === 'kartu') renderKartu();
   });
@@ -844,16 +866,57 @@ function progresHtml(k: KartuArwah) {
         ${sudahCheckin ? `Sudah check-in hari ini · ${k.beruntun} hari beruntun` : `Check-in hari ini (+${bonus} poin)`}
       </button>
     </section>
-    ${bisaPilih ? pilihWujudHtml() : ''}
+    ${rumahHtml(k)}
+    ${energiHtml()}
+    ${bisaPilih ? pilihWujudHtml() : k.wujud ? '' : intipWujudHtml(k)}
     <section class="cara-poin">
       <h3 class="section-title">Cara dapat Poin Seram</h3>
       <ul class="plain">
         <li>Check-in di web tiap hari: +${POIN.checkin}</li>
+        <li>Kumpulkan bola energi di peta: bisa +1 sampai +30, tapi awas bola kutukan yang mengurangi poin</li>
         <li>Share kartu ke Story dan tag @${esc(desa.handle)}: +${POIN.story}, sekali sehari</li>
         <li>Komen kamu terpilih dipasang di desa: bonus dari Juru Kunci</li>
         <li>Ikut event Kumpul Malam Jumat: segera</li>
         <li>Ajak teman pindah ke desa: segera</li>
       </ul>
+    </section>`;
+}
+
+function rumahHtml(k: KartuArwah) {
+  const id = idRumahSaya(), letak = id ? rumahWarga.letak(id) : null;
+  if (!letak) {
+    return `<section class="rumah-saya"><h3 class="section-title">🏠 Rumah ghaib</h3>
+      <p class="muted small">${k.ditolak ? 'Kartu ini ditolak, jadi belum dapat rumah.' : 'Rumah ghaibmu dibangun tukang arwah setelah kartumu terverifikasi. Malam hari kelihatan di peta, siang hari jadi tanda keramat.'}</p></section>`;
+  }
+  return `<section class="rumah-saya"><h3 class="section-title">🏠 Rumah ghaibmu</h3>
+    <p><strong>${esc(letak.alamat)}</strong></p>
+    <p class="muted small">Malam hari rumahnya bercahaya hijau. Siang hari cuma kelihatan tanda keramat, biar manusia nggak curiga.</p>
+    <button class="btn-ghost" id="lihat-rumah">Lihat rumahku di peta</button></section>`;
+}
+
+function energiHtml() {
+  const sisa = energi.sisa();
+  return `<section class="energi-info"><h3 class="section-title">✨ Bola energi</h3>
+    <p class="muted small">Tiap ${ENERGI.menit} menit muncul ${ENERGI.bola} bola energi di sekitar desa. Tekan <b>Jalan</b> di peta, lalu sentuhkan arwahmu ke bolanya.
+    Isinya untung-untungan: kebanyakan menambah poin, ada bola emas +20 sampai +30, tapi ada juga bola kutukan yang mengurangi poin.</p>
+    <p class="small">Jatah hari ini: <strong>${sisa === null ? ENERGI.jatah : sisa} dari ${ENERGI.jatah} bola</strong></p></section>`;
+}
+
+/** Wujud yang bisa dipilih nanti, terkunci sampai poinnya cukup. */
+function intipWujudHtml(k: KartuArwah) {
+  return `
+    <section class="pilih-wujud terkunci">
+      <h3>🔒 Wujud hantu yang bisa kamu pilih</h3>
+      <p class="muted small">Terbuka di ${AMBANG.pilihWujud} Poin Seram (kurang ${fmt.format(Math.max(0, AMBANG.pilihWujud - k.poin))} lagi).</p>
+      <div class="wujud-grid">
+        ${HANTU.map(h => `
+          <div class="wujud" style="--warna:${h.warna}">
+            ${fotoHantu(h.id) ? `<img class="wujud-foto" src="${fotoHantu(h.id)}" alt="">` : '<span class="wujud-dot"></span>'}
+            <strong>${esc(h.nama)}</strong>
+            <span class="small">${esc(h.kemampuan)}</span>
+            <span class="muted small">${esc(h.peran)}</span>
+          </div>`).join('')}
+      </div>
     </section>`;
 }
 
@@ -875,6 +938,12 @@ function pilihWujudHtml() {
 }
 
 function pasangAksiProgres(k: KartuArwah) {
+  document.getElementById('lihat-rumah')?.addEventListener('click', () => {
+    const id = idRumahSaya(), letak = id ? rumahWarga.letak(id) : null;
+    if (!letak) return;
+    openTab('peta');
+    scene.fokusKe(letak.x, letak.z, true);
+  });
   const err = document.getElementById('aksi-error')!;
   const gagal = (e: unknown) => {
     err.textContent = (e as Error).message;
@@ -956,4 +1025,38 @@ function renderBlok() {
     </ol>
   `;
   document.getElementById('ke-kartu')!.addEventListener('click', () => openTab('kartu'));
+}
+
+// ---------- Mode demo untuk tangkapan layar video ----------
+function kartuDemo(): KartuArwah {
+  return { id: 'demo', nomor: 'DA-482913', username: 'kamu', namaArwah: 'Arwah Kamu', blok: 'rawa', dibuat: hariIni(), poin: 64, wujud: null,
+    checkinTerakhir: null, beruntun: 3, terverifikasi: true, ditolak: false, status: null, rumah: 7 };
+}
+function rumahDemo() {
+  const nama = ['Kunti Manis', 'Tuyul Ceria', 'Pocong Galau', 'Si Kabut', 'Mbak Melati', 'Ki Sanak', 'Arwah Rindu', 'Genderu Wowo', 'Bola Api', 'Jelang Kung'];
+  const wujud = [null, 'kuntilanak', 'tuyul', 'pocong', null, 'genderuwo', 'banaspati', 'jelangkung'];
+  const d = Array.from({ length: 42 }, (_, i) => ({ id: `demo-${i}`, nama: nama[i % nama.length], blok: ['rawa', 'beringin', 'sumur'][i % 3], nomor: Math.floor(i / 3) + 1, wujud: wujud[i % wujud.length] }));
+  d[18] = { id: 'demo', nama: 'Arwah Kamu', blok: 'rawa', nomor: 7, wujud: null };
+  return d;
+}
+async function jalankanDemo(halaman: string) {
+  const tunggu = (ms: number) => new Promise(r => setTimeout(r, ms));
+  await tunggu(400);
+  lipatPapan(true);
+  if (halaman === 'kartu' || halaman === 'wujud') {
+    openTab('kartu');
+    await tunggu(300);
+    if (halaman === 'wujud') document.querySelector('.pilih-wujud')?.scrollIntoView({ block: 'start' });
+  } else if (halaman === 'rumah') {
+    aturLabel(false);
+    const l = rumahWarga.letak('demo');
+    if (l) scene.fokusKe(l.x, l.z, true);
+  } else if (halaman === 'energi') {
+    const p = energi.pamer();
+    scene.fokusKe(p.x, p.z, true);
+    await tunggu(1200);
+    scene.ucap('saya', '+12 poin ✨');
+  }
+  await tunggu(1500);
+  Object.assign(window, { demoSiap: true });
 }

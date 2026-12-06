@@ -16,6 +16,7 @@ import { svgGambar, LABEL_DALAM, GAMBAR_BERGETAR } from './rekam-gambar';
 import { acaraKini } from './acara';
 import { BULUH, DANAU } from './alam';
 import { buatPanggung, LOKASI, type Lokasi, type Pemain, type Siapa } from './panggung';
+import { EfekLayar, LayarHP, DeretHantu, lengkapiEfek, pasangSampul, type Transisi, type Efek, type Zoom, type Layar } from './rekam-efek';
 
 export interface Adegan {
   /** lama adegan dalam detik */
@@ -45,6 +46,16 @@ export interface Adegan {
   fokus?: Siapa | 'dua';
   /** foto beku: gambar berhenti sejenak lalu menjadi foto polaroid bertulisan (motion grafis) */
   foto?: { judul: string; keterangan?: string; kata?: string };
+  /** transisi masuk adegan ini (lihat TRANSISI di rekam-efek.ts); kosong = dipilih bervariasi otomatis */
+  transisi?: Transisi;
+  /** filter suasana sepanjang adegan (lihat EFEK) */
+  efek?: Efek;
+  /** zoom digital sepanjang adegan (lihat ZOOM); kosong = otomatis */
+  zoom?: Zoom;
+  /** HP berisi tangkapan layar web yang sedang diceritakan (lihat LAYAR) */
+  layar?: { halaman: Layar };
+  /** kartu jenis hantu yang bisa dipilih saat poin cukup */
+  deret?: 'hantu';
 }
 
 /**
@@ -64,6 +75,8 @@ export interface Rencana {
   warga?: number;
   adegan: Adegan[];
   caption?: string;
+  /** sampul (thumbnail): judul besar 2 sampai 4 kata, emoji, dan adegan yang dipotret (bawaan: adegan hook) */
+  sampul?: { teks: string; emoji?: string; adegan?: number };
 }
 
 interface Sorot {
@@ -385,8 +398,24 @@ export const BIDIK: Record<string, Bidikan & { teks: string }> = {
 const ATAS = new THREE.Vector3(0, 1, 0);
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
+const efekLayar = new EfekLayar(peta);
+const layarHP = new LayarHP();
+const deretHantu = new DeretHantu();
+let rencanaKini: Rencana | null = null;
+
+/** Adegan yang dipotret jadi sampul: yang disebut rencana, atau hook pertama yang bergaya besar. Sama dengan rekam.mjs. */
+export const adeganSampul = (r: Rencana) => {
+  const i = r.sampul?.adegan ?? r.adegan.findIndex(a => a.gaya === 'besar' && !a.layar && !a.deret);
+  return Math.min(r.adegan.length - 2, Math.max(0, i));
+};
+
 /** Mulai memutar rencana; mengembalikan lama video dalam detik. */
 function mulai(r: Rencana): number {
+  // Transisi dan zoom bervariasi untuk adegan yang tidak menyebutnya; Mbah yang diam saat bercerita ikut bergerak
+  r = { ...r, adegan: lengkapiEfek(r.adegan, r.judul).map(a => (a.suara && a.pemain?.some(p => p.siapa === 'mbah' && p.aksi === 'diam')
+    ? { ...a, pemain: a.pemain.map(p => (p.siapa === 'mbah' && p.aksi === 'diam' ? { ...p, aksi: 'bicara' as const } : p)) } : a)) };
+  rencanaKini = r;
+  if (r.adegan.some(a => a.deret)) deretHantu.siapkan();
   const jam = ((r.jam % 24) + 24) % 24;
   scene.setAcara(acaraKini(jam));
   scene.setWaktu(jam);
@@ -537,6 +566,11 @@ function mulai(r: Rencana): number {
       akhirEl.hidden = a.gaya !== 'akhir';
       if (a.gaya === 'akhir') akhirGerak.isi(a.teks ?? '');
       if (!beradegan && a.aksi === 'takuti') scene.takuti();
+      efekLayar.mulai(a, i === 0);
+      layarHP.isi(a.gaya === 'akhir' ? undefined : a.layar);
+      deretHantu.isi(a.deret === 'hantu' && a.gaya !== 'akhir');
+      document.body.classList.toggle('ada-layar', layarHP.aktif());
+      document.body.classList.toggle('ada-deret', a.deret === 'hantu' && a.gaya !== 'akhir');
       ucapEl.hidden = true;
       if (a.ucap) {
         ucapEl.innerHTML = '';
@@ -635,8 +669,6 @@ function mulai(r: Rencana): number {
     // Pergantian adegan: kilat (adegan kaget) atau kabur sekejap, lalu kamera "menyentak" masuk
     const awalAdegan = batas(lokal / 0.4);
     kilat.style.opacity = kaget ? String(((1 - batas(lokal / 0.18)) * 0.55).toFixed(3)) : '0';
-    const kabur = i > 0 ? (1 - batas(lokal / 0.2)) * (beradegan ? 4 : 7) : 0;
-    peta.style.filter = kabur > 0.05 ? `blur(${kabur.toFixed(1)}px)` : '';
     kamera.fov = 45 + (1 - keluarHalus(awalAdegan)) * (kaget ? 14 : beradegan ? 3 : 7);
     if (a.kamera === 'kaget') kamera.fov = 45 + (1 - keluarHalus(batas(lokal / 0.25))) * 22;
     kamera.updateProjectionMatrix();
@@ -655,7 +687,9 @@ function mulai(r: Rencana): number {
       jarumJam.setAttribute('transform', `rotate(${(lokal * 1440) % 360} 20 20)`);
       jarumPendek.setAttribute('transform', `rotate(${(lokal * 120) % 360} 20 20)`);
     }
-    peta.style.filter = [peta.style.filter, cepat > 0.5 ? `brightness(${(1 + Math.max(0, Math.sin(t * 40)) * 0.12).toFixed(3)}) saturate(1.15)` : ''].filter(Boolean).join(' ');
+    efekLayar.gerak(lokal, sisa, t, cepat > 0.5 ? `brightness(${(1 + Math.max(0, Math.sin(t * 40)) * 0.12).toFixed(3)}) saturate(1.15)` : '');
+    layarHP.gerak(lokal, sisa, a.detik);
+    deretHantu.gerak(lokal, sisa, a.detik);
 
     // Bintik film bergeser tiap gambar
     bintik.style.backgroundPosition = `${Math.floor(Math.random() * 200)}px ${Math.floor(Math.random() * 200)}px`;
@@ -734,9 +768,23 @@ function mulai(r: Rencana): number {
 const LOKASI_TABEL = LOKASI as Record<string, { pusat: readonly [number, number]; depan: number }>;
 
 declare global {
-  interface Window { rekam: (r: Rencana) => number; siapRekam?: boolean }
+  interface Window {
+    rekam: (r: Rencana) => number; siapRekam?: boolean;
+    /** tangkapan layar web dari rekam.mjs (data URL per halaman) */
+    pasangLayar: (g: Partial<Record<Layar, string>>) => void;
+    /** tampilkan/sembunyikan lapisan sampul untuk dipotret */
+    sampul: (aktif: boolean) => void;
+  }
 }
 window.rekam = mulai;
+window.pasangLayar = g => { layarHP.gambar = g; };
+window.sampul = aktif => {
+  const r = rencanaKini;
+  if (!aktif || !r) return pasangSampul(null);
+  const dariJudul = r.judul.replace(/[^\p{L}\p{N} !?]/gu, '').trim().toUpperCase().split(/\s+/).slice(0, 5);
+  const teks = r.sampul?.teks?.trim() || (dariJudul.length > 2 ? `${dariJudul.slice(0, Math.ceil(dariJudul.length / 2)).join(' ')}\n${dariJudul.slice(Math.ceil(dariJudul.length / 2)).join(' ')}` : dariJudul.join(' '));
+  pasangSampul({ teks, emoji: r.sampul?.emoji ?? '👻', day: desa.day });
+};
 // Huruf harus sudah termuat sebelum gambar pertama dipotret
 Promise.all([document.fonts.load('48px "Luckiest Guy"'), document.fonts.load('700 30px "Fredoka"')])
   .catch(() => {})

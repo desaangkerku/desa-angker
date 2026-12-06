@@ -57,4 +57,6 @@ export interface KartuArwah {
   ditolak: boolean;
   /** status sekali pakai; yang baru menimpa yang lama */
   status?: string | null;
+  /** nomor rumah ghaib di bloknya (diberikan setelah terverifikasi) */
+  rumah?: number | null;
 }

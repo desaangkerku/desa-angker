@@ -46,6 +46,10 @@ const PESAN: Record<string, string> = {
   OBROLAN_KEPANJANGAN: 'Pesan maksimal 150 huruf.',
   OBROLAN_LINK: 'Pesan tidak boleh berisi link.',
   OBROLAN_TERLALU_CEPAT: 'Pelan-pelan, tunggu 3 detik ya.',
+  ENERGI_BELUM_TERVERIFIKASI: 'Bola energi bisa diambil setelah kartumu terverifikasi.',
+  BOLA_SUDAH_DIAMBIL: 'Bola ini sudah kamu ambil.',
+  BOLA_HILANG: 'Bolanya keburu menguap. Cari bola yang baru!',
+  ENERGI_HABIS: 'Jatah 15 bola energi hari ini sudah habis. Besok lagi ya!',
 };
 
 export class DesaError extends Error {}
@@ -61,12 +65,12 @@ const ubahPesan = (raw: string) => {
 interface Row {
   id: string; nomor: string; username: string; nama_arwah: string; blok: string; dibuat: string;
   poin: number; wujud: string | null; checkin_terakhir: string | null; beruntun: number;
-  terverifikasi: boolean; ditolak: boolean; status?: string | null;
+  terverifikasi: boolean; ditolak: boolean; status?: string | null; rumah?: number | null;
 }
 const dariRow = (r: Row): KartuArwah => ({
   id: r.id, nomor: r.nomor, username: r.username, namaArwah: r.nama_arwah, blok: r.blok, dibuat: r.dibuat.slice(0, 10),
   poin: r.poin, wujud: r.wujud, checkinTerakhir: r.checkin_terakhir, beruntun: r.beruntun,
-  terverifikasi: r.terverifikasi, ditolak: r.ditolak, status: r.status ?? null,
+  terverifikasi: r.terverifikasi, ditolak: r.ditolak, status: r.status ?? null, rumah: r.rumah ?? null,
 });
 
 async function pastikanLogin() {
@@ -236,4 +240,72 @@ export async function ambilStatistik(): Promise<Statistik | null> {
   const { data, error } = await supabase!.rpc('statistik');
   if (error) return null;
   return data as Statistik;
+}
+
+// ---------- Rumah ghaib warga ----------
+/** Satu rumah ghaib di peta: milik satu Kartu Arwah terverifikasi. Tidak berisi username. */
+export interface BarisRumah { id: string; nama: string; blok: string; nomor: number; wujud: string | null }
+/** Semua rumah warga. Null kalau gagal. Mode lokal: rumah kartu di perangkat ini saja (nomor 1). */
+export async function daftarRumah(): Promise<BarisRumah[] | null> {
+  if (MODE === 'lokal') {
+    const k = lokalBaca();
+    return k ? [{ id: 'lokal', nama: k.namaArwah, blok: k.blok, nomor: 1, wujud: k.wujud }] : [];
+  }
+  const { data, error } = await supabase!.rpc('rumah_desa');
+  return error ? null : (data as BarisRumah[]);
+}
+
+// ---------- Bola energi ----------
+export const ENERGI = { bola: 8, menit: 15, jatah: 15 } as const;
+export const giliranKini = (ms = Date.now()) => Math.floor(ms / 1000 / 60 / ENERGI.menit);
+export interface HasilEnergi { jumlah: number; poin: number; sisa: number }
+export interface EnergiSaya { giliran: number; diambil: { giliran: number; bola: number }[]; sisa: number }
+
+const ENERGI_KEY = 'desa-angker:energi';
+const lokalEnergi = (): { hari: string; diambil: string[] } => {
+  try {
+    const e = JSON.parse(localStorage.getItem(ENERGI_KEY) ?? 'null');
+    if (e?.hari === hariIni()) return e;
+  } catch { /* data rusak: mulai baru */ }
+  return { hari: hariIni(), diambil: [] };
+};
+/** Isi bola diundi seperti di server: 15% kutukan (-2..-8), 55% kecil, 25% sedang, 5% emas (+20..+30). */
+export function undiEnergi(acak = Math.random, lagi = Math.random) {
+  const a = acak();
+  if (a < 0.15) return -(2 + Math.floor(lagi() * 7));
+  if (a < 0.7) return 1 + Math.floor(lagi() * 5);
+  if (a < 0.95) return 6 + Math.floor(lagi() * 7);
+  return 20 + Math.floor(lagi() * 11);
+}
+
+export async function energiSaya(): Promise<EnergiSaya | null> {
+  if (MODE === 'lokal') {
+    const e = lokalEnergi();
+    return { giliran: giliranKini(), diambil: e.diambil.map(x => { const [g, b] = x.split(':').map(Number); return { giliran: g, bola: b }; }), sisa: ENERGI.jatah - e.diambil.length };
+  }
+  const { data: s } = await supabase!.auth.getSession();
+  if (!s.session) return null;
+  const { data, error } = await supabase!.rpc('energi_saya');
+  return error ? null : (data as EnergiSaya | null);
+}
+
+export async function ambilEnergi(giliran: number, bola: number): Promise<HasilEnergi> {
+  if (MODE === 'supabase') {
+    await pastikanLogin();
+    const { data, error } = await supabase!.rpc('ambil_energi', { p_giliran: giliran, p_bola: bola });
+    if (error) throw ubahPesan(error.message);
+    return data as HasilEnergi;
+  }
+  const k = lokalBaca();
+  if (!k) throw ubahPesan('BELUM_PUNYA_KARTU');
+  const e = lokalEnergi(), kunci = `${giliran}:${bola}`;
+  if (Math.abs(giliran - giliranKini()) > 1) throw ubahPesan('BOLA_HILANG');
+  if (e.diambil.includes(kunci)) throw ubahPesan('BOLA_SUDAH_DIAMBIL');
+  if (e.diambil.length >= ENERGI.jatah) throw ubahPesan('ENERGI_HABIS');
+  const lama = k.poin;
+  k.poin = Math.max(0, k.poin + undiEnergi());
+  lokalSimpan(k);
+  e.diambil.push(kunci);
+  localStorage.setItem(ENERGI_KEY, JSON.stringify(e));
+  return { jumlah: k.poin - lama, poin: k.poin, sisa: ENERGI.jatah - e.diambil.length };
 }
