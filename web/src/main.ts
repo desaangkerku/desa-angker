@@ -8,13 +8,13 @@ import { suara } from './suara';
 import { pasangDaring } from './daring';
 import { pasangPenghuni, type Penghuni } from './penghuni';
 import { pasangJalan } from './jalan';
-import { faseDari, jamWib, tulisJam } from './waktu';
+import { faseDari, jamWib, tulisJam, hariKe, sisaPenggusuran } from './waktu';
 import { acaraKini } from './acara';
 import { fotoHantu } from './foto';
 import { IKON } from './ikon';
 import { MODE, ambilKartu, ambilStatistik, buatKartu, checkin, bacaObrolan, hapusKartuLokal, kirimObrolan, memanggilOcong, panggilOcong, lihatArwah, lihatUndangan, pakaiUndangan, pilihWujud, ubahStatus, type Identitas, type Pesan, type Statistik, type Undangan } from './db';
 
-const desa = desaJson as Desa;
+const desa = { ...(desaJson as Desa), day: hariKe(), hariMenujuPenggusuran: sisaPenggusuran() }; // Day naik sendiri tiap tengah malam WIB
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const fmt = new Intl.NumberFormat('id-ID');

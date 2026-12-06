@@ -28,3 +28,16 @@ export const tulisJam = (jam: number) => {
   const menit = Math.round(jam * 60);
   return `${String(Math.floor(menit / 60) % 24).padStart(2, '0')}.${String(menit % 60).padStart(2, '0')}`;
 };
+
+/** Hari pertama cerita Desa Angker (Day 1), tanggal WIB. Day dan hitung mundur penggusuran naik sendiri tiap tengah malam WIB. */
+export const HARI_PERTAMA = '2026-12-05';
+/** Lama hitung mundur penggusuran sejak Day 1 (Day 1 = H-30). */
+export const LAMA_PENGGUSURAN = 30;
+const fmtTanggal = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** Day ke berapa hari ini (paling kecil 1). */
+export function hariKe(d = new Date(Date.now())): number {
+  const selisih = Math.round((Date.parse(`${fmtTanggal.format(d)}T00:00:00Z`) - Date.parse(`${HARI_PERTAMA}T00:00:00Z`)) / 86_400_000);
+  return Math.max(1, selisih + 1);
+}
+/** Sisa hari menuju penggusuran (tidak pernah di bawah 0). */
+export const sisaPenggusuran = (d = new Date(Date.now())) => Math.max(0, LAMA_PENGGUSURAN - (hariKe(d) - 1));

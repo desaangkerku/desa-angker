@@ -7,6 +7,7 @@ import '@fontsource/fredoka/700.css';
 import './rekam.css';
 import * as THREE from 'three';
 import desaJson from './data/desa.json';
+import { hariKe, sisaPenggusuran } from './waktu';
 import { createScene, type Tokoh } from './scene';
 import type { Desa } from './types';
 import type { Penghuni } from './penghuni';
@@ -100,7 +101,7 @@ const keluarHalus = (x: number) => 1 - Math.pow(1 - x, 3);
 /** naik melewati 1 sedikit lalu kembali: kesan memantul */
 const pantul = (x: number) => { const c = 2.2; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const batas = (x: number) => Math.min(1, Math.max(0, x));
-const desa = desaJson as Desa;
+const desa = { ...(desaJson as Desa), day: hariKe(), hariMenujuPenggusuran: sisaPenggusuran() }; // Day naik sendiri tiap tengah malam WIB
 const scene = createScene(document.getElementById('map')!, desa.spots);
 const peta = document.getElementById('map')!;
 const teksEl = document.getElementById('rekam-teks')!;
