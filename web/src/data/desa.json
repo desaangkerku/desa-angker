@@ -9,6 +9,11 @@
   "manusiaKabur": 0,
   "pengumuman": [
     {
+      "tanggal": "2026-12-07",
+      "judul": "BARU: Lapangan Gentayangan",
+      "isi": "Di seberang jalan lama sekarang ada Gapura Gaib. Masuk ke situ, kamu sampai di Lapangan Gentayangan, tempat acara para arwah. Khusus arwah yang sudah jadi hantu ya, Arwah Baru dan Arwah Penasaran belum boleh lewat. Para hantu juga sekarang jalannya lebih luwes: pocong melompat, tuyul melangkah kecil, genderuwo berat."
+    },
+    {
       "tanggal": "2026-12-06",
       "judul": "BARU: rumah ghaib dan bola energi",
       "isi": "Tiap Kartu Arwah yang sudah terverifikasi dapat rumah ghaib sendiri di bloknya. Lihat alamatnya di tab Kartu Arwah. Di peta juga muncul bola energi tiap 15 menit: tekan Jalan lalu sentuh bolanya. Isinya untung-untungan, bisa bola emas +30, bisa juga bola kutukan yang mengurangi poin. Kumpulkan 80 Poin Seram untuk memilih wujud hantumu."
@@ -113,5 +118,8 @@
     "genderuwo": 0,
     "jelangkung": 0,
     "banaspati": 0
+  },
+  "lapangan": {
+    "acara": []
   }
 }
