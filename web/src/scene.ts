@@ -15,6 +15,9 @@ import { tulisan } from './papan';
 import type { Acara } from './acara';
 import { MANUSIA_SALJU, POHON_NATAL, SPANDUK_TAHUN, buatDekorasi } from './dekorasi';
 import { BAMBU, BUKIT, LUAS, POS, SAWAH, buatPinggiran } from './pinggiran';
+import { PUTAR_BUKIT_BARAT, buatSungai } from './sungai';
+import { animasiPohonLentera, buatPohonLentera } from './pohonlentera';
+import { DUSUN, diAlun, diJalur } from './tataletak';
 import { buatHewan } from './hewan';
 import { buatPedagangLewat } from './pedagang';
 import { suasana } from './langit';
@@ -95,6 +98,8 @@ export interface DesaScene {
   label: (el: HTMLElement, induk: THREE.Object3D, tinggi: number) => void;
   /** benda tambahan yang tidak boleh ditembus arwah saat berjalan (tidak mengubah kavling) */
   halangi: (o: { x: number; z: number; r: number }) => void;
+  /** pohon hutan yang tertimpa rumah warga ditebang (titik = letak rumah) */
+  babat: (titik: { x: number; z: number }[]) => void;
   /** kamera meluncur ke titik ini */
   fokusKe: (x: number, z: number, dekat?: boolean) => void;
   /** posisi kamera dan titik yang dilihat sekarang */
@@ -135,6 +140,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
 
   const labelRenderer = new CSS2DRenderer();
   labelRenderer.domElement.className = 'label-layer';
+  let skalaLabelKini = 0;
   container.appendChild(labelRenderer.domElement);
 
   const scene = new THREE.Scene();
@@ -190,19 +196,20 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 30), mat(COL.path));
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 25.5), mat(COL.path));
   path.rotation.x = -Math.PI / 2;
-  path.position.set(0, 0.01, 2);
+  path.position.set(0, 0.01, 3.75);
   path.receiveShadow = true;
   scene.add(path);
 
   // Hills; the middle one has a flat top where Pak Bono parks his bulldozer
   const bukitMat = mat(0x1a2a24);
-  for (const [x, z, r, h, atas] of BUKIT) {
+  BUKIT.forEach(([x, z, r, h, atas], i) => {
     const hill = new THREE.Mesh(new THREE.CylinderGeometry(atas, r, h, 9), bukitMat);
     hill.position.set(x, h / 2 - 0.5, z);
+    if (i === 0) hill.rotation.y = PUTAR_BUKIT_BARAT; // sisi lereng menghadap mata air, tempat air terjun
     scene.add(hill);
-  }
+  });
 
   // Bulldozer waiting on the hill: the deadline, always visible.
   const dozer = new THREE.Group();
@@ -225,7 +232,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   bagian(new THREE.BoxGeometry(1, 0.12, 1.15), 0xe0a826, -0.4, 1.98, 0);
   bagian(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8), 0x333333, 0.6, 1.35, 0.25);
   bagian(new THREE.BoxGeometry(0.14, 0.9, 2), 0x8a9196, 1.65, 0.5, 0, 0.12);
-  dozer.position.set(10.5, 10.5, -42.5); // hill top = 11 - 0.5
+  dozer.position.set(10.5, 10.5, -55.5); // hill top = 11 - 0.5
   dozer.rotation.y = -1.1;
   dozer.scale.setScalar(1.5);
   scene.add(dozer);
@@ -238,6 +245,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   /** Things that fade out while they block the view of the visitor's ghost in walk mode. */
   const penghalang: { g: THREE.Group; r: number; tinggi: number; kini: number; tuju: number; bahan: THREE.Material[]; kotak: THREE.Box3 }[] = [];
   const pohon: { x: number; z: number }[] = [];
+  /** pohon yang boleh dibabat saat dusun meluas */
+  const hutan: { x: number; z: number; g: THREE.Group; r: { x: number; z: number; r: number }; asal?: number }[] = [];
   const bisaPudar = (g: THREE.Group) => {
     const kotak = new THREE.Box3().setFromObject(g), bahan = new Set<THREE.Material>();
     g.traverse(o => { if ((o as THREE.Mesh).isMesh) bahan.add((o as THREE.Mesh).material as THREE.Material); });
@@ -259,15 +268,20 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       }
     }
   }
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 160; i++) {
     const a = rand() * Math.PI * 2;
-    const d = 15 + rand() * 30;
+    const d = 13 + rand() * 33;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
-    if (Math.hypot(x - 16, z - 24) < 16) continue; // keep the default camera view clear
-    if (terpakai(x, z, 1)) { rand(); rand(); continue; } // road, lake, graves; burn the numbers so other trees stay put
-    bisaPudar(addTree(scene, x, z, 0.8 + rand() * 0.9, rand() > 0.5));
+    const lapang = Math.hypot(x - 16, z - 24) < 16 // keep the default camera view clear
+      || terpakai(x, z, 1) || diAlun(x, z, 2) || diJalur(x, z, 1.4) // road, lake, river, graves, square, paths
+      || Object.values(DUSUN).some(q => Math.hypot(x - q.x, z - q.z) < q.r0 + 4.5) // tanah lapang dusun (Gang 1-2)
+      || BUKIT.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br + 1);
+    if (lapang) { rand(); rand(); continue; } // burn the numbers so other trees stay put
+    const g = addTree(scene, x, z, 0.8 + rand() * 0.9, rand() > 0.5), r = { x, z, r: 0.9 };
+    bisaPudar(g);
     if (Math.hypot(x, z) < 27) pohon.push({ x, z });
-    rintangan.push({ x, z, r: 0.9 });
+    rintangan.push(r);
+    hutan.push({ x, z, g, r });
   }
   for (const [x, z] of [[-3, -4], [6, -2], [-9, 7], [-8, -6]]) {
     bisaPudar(addTree(scene, x, z, 1, true));
@@ -291,6 +305,12 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   scene.add(pinggiran.group);
   rintangan.push(...pinggiran.rintangan);
   pinggiran.tinggi.forEach(bisaPudar);
+  hutan.push(...pinggiran.pohon);
+
+  const sungai = buatSungai();
+  scene.add(sungai.group);
+  rintangan.push(...sungai.rintangan);
+  sungai.tinggi.forEach(bisaPudar);
 
   // Gapura Gaib di seberang jalan lama: pintu ke Lapangan Gentayangan (lapangannya jauh dari desa, di luar jarak pandang)
   const hadapGapura = Math.atan2(1.5 - GAPURA_DESA.x, 5 - GAPURA_DESA.z); // menghadap tengah desa
@@ -718,6 +738,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     }
   }
   if (import.meta.env.DEV) Object.assign(window, { __arwah: arwahGroup });
+  if (import.meta.env.DEV) Object.assign(window, { __kamera: (x: number, y: number, z: number, tx = 0, tz = 0) => { controls.maxDistance = 400; camera.far = 600; camera.updateProjectionMatrix(); camera.position.set(x, y, z); controls.target.set(tx, 0, tz); controls.update(); } });
   if (import.meta.env.DEV) Object.assign(window, { __peta: () => ({ rintangan, spot: spots.map(q => ({ id: q.id, x: q.x, z: q.z, tipe: q.tipe })), luas: LUAS }) });
   if (import.meta.env.DEV) { // pemeriksaan untuk pengembang: rute tidak menembus pohon/rumah
     setTimeout(() => langkahMbah.forEach((q, i) => {
@@ -824,6 +845,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     pedagang.sembunyikan(dikendali);
     pedagang.animate(t);
     alam.animate(t);
+    sungai.animate(t);
+    animasiPohonLentera(t);
     animasiLain(t, dt);
     if (dekorasi.animate(t, dt, controls.target, suasana(jamKini).malam > 0.45 ? acara.kembangApi : 0, camera)) letusCb();
     urutkanLain(t);
@@ -861,6 +884,14 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     moonLight.position.copy(moonLight.target.position).add(arahCahaya);
     renderer.render(scene, camera);
     setelahGambar?.(renderer.domElement);
+    // label mengecil saat kamera menjauh supaya tokoh dan arwah tetap terlihat; gelembung obrolan disembunyikan dari jauh
+    const jarakKamera = camera.position.distanceTo(controls.target);
+    const skalaLabel = Math.round(THREE.MathUtils.clamp(1 - (jarakKamera - 16) / 70, 0.5, 1) * 20) / 20;
+    if (skalaLabel !== skalaLabelKini) {
+      skalaLabelKini = skalaLabel;
+      labelRenderer.domElement.style.setProperty('--skala-label', String(skalaLabel));
+      labelRenderer.domElement.classList.toggle('label-jauh', jarakKamera > 34);
+    }
     labelRenderer.render(scene, camera);
   });
 
@@ -893,6 +924,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       pedagang.setMalam(s.malam);
       alam.setMalam(s.malam);
       pinggiran.setMalam(s.malam);
+      sungai.setMalam(s.malam);
       if (acara.natal) { // tanah dan jalan setapak tertutup salju tipis
         (ground.material as THREE.MeshStandardMaterial).color.lerp(new THREE.Color(s.malam > 0.5 ? 0x7d8f99 : 0xdce6ea), 0.45);
         (path.material as THREE.MeshStandardMaterial).color.lerp(new THREE.Color(0xdce6ea), 0.3);
@@ -1059,6 +1091,14 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     tambahan(o, tiapGambar) { scene.add(o); if (tiapGambar) tiapGambarTambahan.push(tiapGambar); },
     rintangan: () => ({ rintangan, spot: titikSpot }),
     halangi(o) { rintanganTambahan.push(o); },
+    babat(titik) {
+      for (const h of hutan) {
+        const tebang = titik.some(q => Math.hypot(q.x - h.x, q.z - h.z) < 2.4);
+        h.asal ??= h.r.r;
+        h.g.visible = !tebang;
+        h.r.r = tebang ? 0 : h.asal;
+      }
+    },
     label(el, induk, tinggi) { const tag = new CSS2DObject(el); tag.position.set(0, tinggi, 0); induk.add(tag); },
     fokusKe(x, z, dekat = false) {
       focusTarget = null;
@@ -1281,15 +1321,10 @@ function buildSpot(tipe: SpotTipe): THREE.Group {
       break;
     }
     case 'lentera': {
-      add(new THREE.CylinderGeometry(0.3, 0.45, 4, 7), mat(COL.trunk), 0, 2, 0);
-      add(new THREE.ConeGeometry(1.8, 3, 7), mat(COL.leaf), 0, 5, 0);
-      const lamp = add(
-        new THREE.SphereGeometry(0.25, 10, 8),
-        new THREE.MeshStandardMaterial({ color: COL.glow, emissive: COL.glow, emissiveIntensity: 2 }),
-        0.9, 3, 0.3,
-      );
-      const light = new THREE.PointLight(COL.glow, 12, 9, 1.6);
-      light.position.copy(lamp.position);
+      // pohon randu alas tua berlentera (pohonlentera.ts)
+      const titik = buatPohonLentera(g);
+      const light = new THREE.PointLight(COL.glow, 12, 11, 1.6);
+      light.position.copy(titik);
       light.userData.malam = 12;
       g.add(light);
       break;

@@ -3,13 +3,14 @@
 // Hanya arwah yang sudah berwujud hantu yang boleh masuk (dicek di jalan.ts / main.ts).
 // Tanpa acara: lahan kosong berkabut, panggung bambu yang belum jadi, obor redup. Saat ada acara: lampion, lampu panggung, spanduk.
 import * as THREE from 'three';
+import { GAPURA } from './tataletak';
 
 /** Pusat lapangan di dunia 3D. Jauh dari desa (radius tanah desa 170, jarak pandang kamera 300). */
 export const PUSAT_LAPANGAN = new THREE.Vector3(700, 0, 0);
 /** Arwah boleh berjalan sampai radius ini dari pusat (di dalam pagar). */
 export const LUAS_LAPANGAN = 21;
-/** Gapura Gaib di desa: di seberang jalan lama, sisi selatan. */
-export const GAPURA_DESA = { x: -3, z: 25 };
+/** Gapura Gaib di desa: di rumput seberang jalan raya (Update #10: dipindah dari tengah jalan setapak). */
+export const GAPURA_DESA = GAPURA;
 /** Letak lokal (dari pusat lapangan) gapura pulang dan papan nama. */
 const GAPURA_PULANG = { x: 0, z: 19 };
 const PAPAN = { x: 3.4, z: 15.5 };

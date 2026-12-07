@@ -564,7 +564,9 @@ export function buatMbahKunci(): ModelHantu {
   lengan(kanan, [0, 0, 0], [-0.26, -0.14, 0.24], 0.11, kain);
   mesh(kanan, bola(0.12), kulit, [-0.36, -0.18, 0.34]);
   const besar = kunci(1.9, emas);
-  besar.position.set(-0.38, -0.02, 0.4);
+  besar.name = 'kunci-besar';
+  besar.position.set(-0.46, -0.04, 0.42);
+  besar.rotation.z = 0.3; // ujung kunci condong ke luar supaya tidak menembus kepala
   kanan.add(besar);
   b.add(kanan);
   return { group: g, kedip, bagian: { badan: b, kepala: k, kiri, kanan }, animate: t => {

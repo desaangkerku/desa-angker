@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tulisan } from './papan';
+import { GAPURA, diJalur, diSungai } from './tataletak';
 
 const batu = (c: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, ...extra });
 
@@ -17,11 +18,13 @@ const tengahJalan = (x: number) => 17.8 - Math.sin(x * 0.07) * 1.2;
 /** tepi danau yang tidak bulat sempurna */
 const tepi = (a: number) => DANAU.r + Math.sin(a * 2 + 0.6) * 0.55 + Math.sin(a * 5) * 0.3;
 
-/** true bila titik ini dipakai jalan raya, danau, atau kuburan */
+/** true bila titik ini dipakai jalan raya, danau, sungai, atau kuburan */
 export function terpakai(x: number, z: number, jarak = 0) {
   return Math.abs(z - tengahJalan(x)) < LEBAR / 2 + jarak
+    || diSungai(x, z, 0.6 + jarak)
     || Math.hypot(x - DANAU.x, z - DANAU.z) < DANAU.r + 0.9 + jarak
-    || KUBURAN.some(k => Math.hypot(x - k.x, z - k.z) < (k.n > 4 ? 3.8 : 1.9) + jarak);
+    || KUBURAN.some(k => Math.hypot(x - k.x, z - k.z) < (k.n > 4 ? 3.8 : 1.9) + jarak)
+    || Math.hypot(x - GAPURA.x, z - GAPURA.z) < 3 + jarak;
 }
 
 /** Aspal retak dengan marka pudar dan bercak lumut; gambar ini berulang sepanjang jalan. */
@@ -307,7 +310,7 @@ export function buatAlam() {
   }
 
   // ---------- Rumput, batu, bunga, jamur ----------
-  const lapang = (x: number, z: number, jarak: number) => !terpakai(x, z, jarak) && !(Math.abs(x) < 1.4 + jarak && z > -13 && z < 17);
+  const lapang = (x: number, z: number, jarak: number) => !terpakai(x, z, jarak) && !diJalur(x, z, jarak) && !(Math.abs(x) < 1.4 + jarak && z > -9 && z < 17);
   const sebar = (n: number, rMaks: number, jarak: number) => {
     const hasil: { x: number; z: number }[] = [];
     for (let i = 0; i < n * 3 && hasil.length < n; i++) {

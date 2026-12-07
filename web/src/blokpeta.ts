@@ -5,6 +5,7 @@
 // Peringkat: juara = mahkota emas melayang, kedua = dua obor menyala, ketiga = patok survei Pak Bono.
 // Letaknya dipilih di tanah kosong yang tidak dipakai kavling rumah warga (nomor rumah tidak berubah).
 import * as THREE from 'three';
+import { DUSUN, arahKeAlun } from './tataletak';
 
 export type BlokId = 'beringin' | 'sumur' | 'rawa';
 interface PetaScene {
@@ -24,11 +25,11 @@ export const GELAR_BLOK = [
   { ikon: '🫣', nama: 'Paling Sepi', ket: 'Pak Bono ngincer blok ini duluan. Ajak temanmu pindah!' },
 ];
 
-/** Titik ciri khas tiap blok (tanah kosong di tepi blok yang menghadap tengah desa, di luar kavling). */
+/** Titik ciri khas tiap blok = pusat dusunnya; papan menghadap alun-alun (lihat tataletak.ts). */
 const LETAK: Record<BlokId, { x: number; z: number; hadap: number }> = {
-  beringin: { x: 1.5, z: -4.6, hadap: 0 },
-  sumur: { x: 22.5, z: 4.8, hadap: -Math.PI / 2 },
-  rawa: { x: -13, z: -1, hadap: Math.PI / 2 },
+  beringin: { x: DUSUN.beringin.x, z: DUSUN.beringin.z, hadap: -arahKeAlun('beringin') },
+  sumur: { x: DUSUN.sumur.x, z: DUSUN.sumur.z, hadap: -arahKeAlun('sumur') },
+  rawa: { x: DUSUN.rawa.x, z: DUSUN.rawa.z, hadap: -arahKeAlun('rawa') },
 };
 
 const mat = (color: number, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...o });
@@ -226,7 +227,7 @@ export function pasangCiriBlok(scene: PetaScene) {
     akar.add(ciri.g);
     // papan dan hiasan peringkat di depan ciri khas (arah tengah desa)
     const depan = new THREE.Group();
-    depan.position.set(ciri.papan, 0, 0.6);
+    depan.position.set(ciri.papan, 0, 1.9); // di samping jalan masuk dusun (letakPapan di tataletak.ts)
     depan.rotation.y = -Math.PI / 2;
     depan.add(buatPapan(c.warna));
     const hiasan = buatHiasan();

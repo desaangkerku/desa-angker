@@ -3,20 +3,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { terpakai } from './alam';
 import { tulisan } from './papan';
+import { ALUN, DUSUN, JALUR } from './tataletak';
 
 /** Jarak terjauh dari tengah desa yang bisa didatangi arwah. */
 export const LUAS = 60;
 /** Bukit tidak bisa didaki: x, z, jari-jari kaki, tinggi, jari-jari puncak. */
-export const BUKIT: [number, number, number, number, number][] = [[-30, -35, 18, 9, 0], [10, -45, 22, 11, 4.5], [38, -25, 15, 7, 0]];
+export const BUKIT: [number, number, number, number, number][] = [[-33, -40, 15, 9, 0], [10, -58, 15, 11, 4.5], [44, -34, 13, 7, 0]];
 export const SAWAH = { x: -34, z: 36 }, BAMBU = { x: 40, z: 33 }, POS = { x: -11, z: 27.5 };
 
-const SETAPAK: [number, number][][] = [
-  [[0, -12.5], [-9, -14], [-20, -12.5], [-30, -6], [-34, 4], [-33, 17]],
-  [[0, -12.5], [10, -13.5], [21, -12.5], [27, -5], [29.5, 5], [31, 16]],
-  [[0, 20], [-2, 25], [-9, 31], [-18, 34], [-27, 36]],
-  [[31, 19], [34, 26], [32, 34], [22, 41], [8, 41], [-3, 35], [-9, 31]],
-  [[-33, 20], [-42, 25], [-46, 33], [-45, 44]],
-];
+const SETAPAK = JALUR;
 const jalur = SETAPAK.map(p => new THREE.CatmullRomCurve3(p.map(([x, z]) => new THREE.Vector3(x, 0, z))));
 const titik = jalur.flatMap(k => k.getSpacedPoints(Math.ceil(k.getLength() / 1.2)));
 const diSetapak = (x: number, z: number, jarak: number) => titik.some(q => Math.hypot(q.x - x, q.z - z) < jarak);
@@ -150,20 +145,21 @@ export function buatPinggiran() {
   const rimbun = satukan([[new THREE.CylinderGeometry(0.15, 0.25, 1.6, 6).translate(0, 0.8, 0), 0x4a3626], [new THREE.ConeGeometry(1.05, 2, 6).translate(0, 2.2, 0), 0x2c5440], [new THREE.ConeGeometry(0.75, 1.5, 6).translate(0, 3.3, 0), 0x356349]]);
   const bulat = satukan([[new THREE.CylinderGeometry(0.16, 0.26, 1.9, 6).translate(0, 0.95, 0), 0x4a3626], [new THREE.IcosahedronGeometry(1.15, 0).translate(0, 2.6, 0), 0x3a6a42]]);
   const kering = satukan([[new THREE.CylinderGeometry(0.12, 0.25, 2, 6).translate(0, 1, 0), 0x4a3a2c], ...[0, 1, 2].map(i => [new THREE.CylinderGeometry(0.03, 0.08, 1.1, 5).translate(0, 0.5, 0).rotateZ(0.75).rotateY(i * 2.1).translate(0, 1.7, 0), 0x4a3a2c] as [THREE.BufferGeometry, number])]);
-  const pohon: { x: number; z: number }[] = [];
-  for (let i = 0; i < 900 && pohon.length < 120; i++) {
-    const a = acak() * Math.PI * 2, d = 27 + Math.sqrt(acak()) * 43, x = Math.cos(a) * d, z = Math.sin(a) * d;
+  const pohon: { x: number; z: number; g: THREE.Group; r: { x: number; z: number; r: number } }[] = [];
+  for (let i = 0; i < 1400 && pohon.length < 170; i++) {
+    const a = acak() * Math.PI * 2, d = 24 + Math.sqrt(acak()) * 46, x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (terpakai(x, z, 1.2) || diSetapak(x, z, 2.4) || diTempat(x, z) || Math.hypot(x - 18, z - 30) < 12) continue;
+    if (Object.values(DUSUN).some(q => Math.hypot(x - q.x, z - q.z) < q.r0 + 5) || Math.hypot(x - ALUN.x, z - ALUN.z) < ALUN.r + 3) continue;
     if (BUKIT.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < r + 1) || pohon.some(q => Math.hypot(q.x - x, q.z - z) < 4)) continue;
     const s = 0.9 + acak() * 0.8, j = acak();
-    pasang(j < 0.5 ? rimbun : j < 0.8 ? bulat : kering, x, z, s, acak() * 6);
-    pohon.push({ x, z });
-    rintangan.push({ x, z, r: 0.6 });
+    const g = pasang(j < 0.5 ? rimbun : j < 0.8 ? bulat : kering, x, z, s, acak() * 6), r = { x, z, r: 0.6 };
+    pohon.push({ x, z, g, r });
+    rintangan.push(r);
   }
 
   const gelap = new THREE.Color(0x5a4c38), terang = new THREE.Color(0xa98a5f), airG = new THREE.Color(0x1d4a5e), airT = new THREE.Color(0x6fb3bd), padiG = new THREE.Color(0x56713a), padiT = new THREE.Color(0xa8c84e);
   return {
-    group, rintangan, tinggi,
+    group, rintangan, tinggi, pohon,
     setMalam(malam: number) {
       tanahMat.color.copy(terang).lerp(gelap, malam);
       airMat.color.copy(airT).lerp(airG, malam);

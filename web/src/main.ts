@@ -13,6 +13,7 @@ import { acaraKini } from './acara';
 import { acaraLapangan } from './lapangan';
 import { malamJumat } from './cakrawala';
 import { CIRI_BLOK, GELAR_BLOK, pasangCiriBlok, type BlokId } from './blokpeta';
+import { buatZonaProyek } from './zonaproyek';
 import { fotoHantu } from './foto';
 import { IKON } from './ikon';
 import { pasangRumahWarga } from './rumahwarga';
@@ -295,9 +296,14 @@ const muatStatistik = () => ambilStatistik().then(s => {
 });
 // Ciri khas tiap blok di peta (beringin, sumur, rawa) dengan hiasan sesuai peringkat klasemen
 const ciriBlok = pasangCiriBlok(scene);
+const zonaProyek = buatZonaProyek();
+scene.tambahan(zonaProyek.group);
+/** ?warga=N di alamat: pratinjau luas zona proyek untuk N warga (hanya untuk mengecek tampilan) */
+const wargaUji = Number(new URLSearchParams(location.search).get('warga') ?? NaN);
 function aturKlasemenPeta() {
   const n = (id: string) => stat?.blok[id] ?? desa.blok.find(b => b.id === id)?.penghuni ?? 0;
   ciriBlok.setKlasemen(desa.blok.map(b => b.id).sort((a, b) => n(b) - n(a)));
+  zonaProyek.setWarga(Number.isFinite(wargaUji) ? wargaUji : desa.blok.reduce((t, b) => t + n(b.id), 0));
 }
 aturKlasemenPeta();
 muatStatistik();

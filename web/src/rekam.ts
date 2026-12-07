@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import desaJson from './data/desa.json';
 import { hariKe, sisaPenggusuran } from './waktu';
 import { createScene, type Tokoh } from './scene';
+import { buatZonaProyek } from './zonaproyek';
 import type { Desa } from './types';
 import type { Penghuni } from './penghuni';
 import { HANTU, type HantuId } from './hantu';
@@ -58,6 +59,8 @@ export interface Adegan {
   deret?: 'hantu';
   /** batu keramat di kavling Blok Rawa (siang): jadi = jumlah di akhir adegan (yang baru muncul satu per satu), girang = batu melonjak-lonjak */
   keramat?: KeramatAdegan;
+  /** zona proyek Pak Bono: jumlah warga di akhir adegan (pagar mundur pelan selama adegan); makin banyak, makin sempit */
+  proyek?: number;
 }
 
 /**
@@ -77,6 +80,8 @@ export interface Rencana {
   warga?: number;
   /** batu keramat yang sudah berdiri di kavling sejak awal video (siang) */
   keramat?: number;
+  /** jumlah warga untuk luas zona proyek di awal video (bawaan 0 = zona penuh) */
+  proyek?: number;
   adegan: Adegan[];
   caption?: string;
   /** sampul (thumbnail): judul besar 2 sampai 4 kata, emoji, dan adegan yang dipotret (bawaan: adegan hook) */
@@ -120,6 +125,8 @@ const pantul = (x: number) => { const c = 2.2; return 1 + (c + 1) * Math.pow(x -
 const batas = (x: number) => Math.min(1, Math.max(0, x));
 const desa = { ...(desaJson as Desa), day: hariKe(), hariMenujuPenggusuran: sisaPenggusuran() }; // Day naik sendiri tiap tengah malam WIB
 const scene = createScene(document.getElementById('map')!, desa.spots);
+const zonaProyek = buatZonaProyek();
+scene.tambahan(zonaProyek.group);
 const peta = document.getElementById('map')!;
 const teksEl = document.getElementById('rekam-teks')!;
 const akhirEl = document.getElementById('rekam-akhir')!;
@@ -554,6 +561,11 @@ function mulai(r: Rencana): number {
     return dasar + terbaik;
   }
 
+  // luas zona proyek di akhir tiap adegan (yang tidak menyebut proyek = sama dengan adegan sebelumnya)
+  const proyekAkhir: number[] = [];
+  r.adegan.forEach((a, j) => proyekAkhir.push(a.proyek ?? (j ? proyekAkhir[j - 1] : r.proyek ?? 0)));
+  zonaProyek.setWarga(r.proyek ?? 0);
+
   scene.sutradara((t, dt, kamera, target, tokoh) => {
     if (t0 === null) t0 = t;
     const w = t - t0;
@@ -561,6 +573,8 @@ function mulai(r: Rencana): number {
     if (i < 0) i = r.adegan.length - 1;
     const a = r.adegan[i], lokal = w - awal[i], sisa = a.detik - lokal, p = Math.min(1, lokal / a.detik);
     const b = BIDIK[a.kamera];
+    const proyekAwal = i ? proyekAkhir[i - 1] : r.proyek ?? 0, pp = THREE.MathUtils.smoothstep(p, 0.15, 0.85);
+    zonaProyek.setWarga(proyekAwal + (proyekAkhir[i] - proyekAwal) * pp);
     const kaget = a.gaya === 'besar' || a.aksi === 'takuti' || a.gerak === 'banting' || a.kamera === 'kaget';
 
     if (i !== kini) {

@@ -129,8 +129,9 @@ export function pasangRumahWarga(scene: DesaScene): RumahWarga {
   return {
     isi(daftar, saya) {
       sayaId = saya ?? null;
-      if (!kavling) { const r = scene.rintangan(); kavling = hitungKavling(r.rintangan, r.spot); }
+      if (!kavling) kavling = hitungKavling(scene.rintangan().spot);
       letakan = daftar.map(b => ({ b, k: kavlingUntuk(b) }));
+      scene.babat(letakan.map(l => l.k));
       instans(BAGIAN_RUMAH, letakan.map(l => l.k), rumahG);
       instans(BAGIAN_TANDA, letakan.map(l => l.k), tandaG);
       const milik = letakan.find(l => l.b.id === sayaId);

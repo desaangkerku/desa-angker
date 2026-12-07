@@ -51,17 +51,22 @@ export const LOKASI = {
   gerbang: { pusat: [2.2, 11.6], depan: 0.2, teks: 'depan gerbang desa (Gerbang Desa)' },
   spanduk: { pusat: [6.4, 12.4], depan: 0.5, teks: 'dekat spanduk proyek perumahan Griya Mulus' },
   rumah: { pusat: [-5.2, 4.8], depan: 0.25, teks: 'depan Rumah Kosong' },
-  lentera: { pusat: [3.2, 1.2], depan: 0.9, teks: 'Lentera Pohon di tengah desa' },
+  lentera: { pusat: [1.9, 0.2], depan: -2.75, teks: 'di bawah Lentera Pohon: randu alas tua meranggas di tengah alun-alun, lentera merah berayun, kain merah, gagak, sesajen' },
   kuburan: { pusat: [-11.2, 13.4], depan: 0.4, teks: 'kuburan desa' },
   danau: { pusat: [13.2, 2.2], depan: 0.9, teks: 'tepi danau' },
   tengah: { pusat: [0.5, 5.5], depan: 0.4, teks: 'jalan setapak di tengah desa' },
-  kavling: { pusat: [-18.4, -5.4], depan: 1.5, teks: 'kavling Blok Rawa, lahan rumah ghaib para arwah' },
+  kavling: { pusat: [-17.6, -4.5], depan: 1.5, teks: 'kavling Dusun Rawa (Blok Rawa), rumah ghaib para arwah melingkar di sekitar rawa katak' },
   proyek: { pusat: [27, 10], depan: -1.15, teks: 'Zona Proyek Pak Bono di timur desa dekat jalan raya, tempat pohon yang ditebang' },
-  gapura: { pusat: [-2.1, 21.2], depan: 2.92, teks: 'depan Gapura Gaib (pusaran ungu) di seberang jalan lama, pintu ke Lapangan Gentayangan' },
+  gapura: { pusat: [6, 21.2], depan: -2.87, teks: 'depan Gapura Gaib (pusaran ungu) di rumput seberang jalan raya, pintu ke Lapangan Gentayangan' },
+  alun: { pusat: [-0.4, -1.4], depan: -2.35, teks: 'tengah alun-alun desa yang luas, Lentera Pohon (randu alas tua berlentera merah) di belakang, bangku kayu, tiang lampu' },
+  jembatan: { pusat: [0.9, -8.4], depan: 0.3, teks: 'ujung jembatan kayu di atas sungai, menyeberang ke Dusun Beringin' },
+  beringin: { pusat: [0.6, -20.6], depan: 0.15, teks: 'Dusun Beringin, di depan pohon beringin keramat' },
+  sumur: { pusat: [26.9, -5.4], depan: 0.25, teks: 'Dusun Sumur, di depan sumur tua' },
+  airterjun: { pusat: [-16.6, -31.2], depan: 1.41, teks: 'tepi mata air di kaki bukit barat, air terjun turun dari lereng bukit jadi hulu sungai desa' },
   lapangan: { pusat: [700, -8.4], depan: 0, teks: 'Lapangan Gentayangan, wilayah acara para arwah: lahan kosong berkabut, panggung bambu "DISEWAKAN", obor, ayunan bergoyang sendiri' },
 } as const;
-/** Kavling Blok Rawa tempat rumah ghaib dibangun (urut dari yang paling dekat panggung). */
-const KAVLING: [number, number][] = [[-22.75, -5.25], [-22.75, -1.75], [-22.75, -8.75], [-26.25, -5.25], [-26.25, -1.75], [-26.25, -8.75]];
+/** Kavling Blok Rawa tempat rumah ghaib dibangun (No. 1-6, Gang 1 Dusun Rawa). */
+const KAVLING: [number, number][] = hitungKavling().rawa.slice(0, 6).map(k => [k.x, k.z]);
 /** Rumah yang berdiri per satu adegan "bangun". */
 const RUMAH_PER_ADEGAN = 3;
 export type Lokasi = keyof typeof LOKASI;
@@ -133,7 +138,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
   const rumah = KAVLING.map(([x, z], i) => {
     const r = buatRumahGhaib(i % 2 ? 0x9affc2 : 0x7affd0), tanda = buatTandaKeramat();
     r.group.position.set(x, 0, z);
-    r.group.rotation.y = Math.PI / 2 + (i % 3 - 1) * 0.12; // pintu menghadap ke timur (ke panggung)
+    r.group.rotation.y = Math.atan2(LOKASI.kavling.pusat[0] - x, LOKASI.kavling.pusat[1] - z) + (i % 3 - 1) * 0.12; // pintu menghadap panggung
     tanda.position.set(x, 0, z);
     tanda.rotation.y = r.group.rotation.y;
     r.bangun(0, 0); tanda.visible = false;
@@ -144,7 +149,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
   // Batu keramat siang hari di kavling Blok Rawa (No. 1-6 = rumah yang dibangun di video Day 2, sisanya warga baru).
   // Terpisah dari tanda keramat rumah di atas, supaya bisa "tiba-tiba bertambah banyak".
   // hanya kavling di belakang panggung kavling (dari arah kamera), supaya batu tidak tumbuh di depan tokoh atau kamera
-  const letakBatu = (peta ? hitungKavling(peta.rintangan, peta.spot).rawa : KAVLING.map(([x, z]) => ({ x, z, hadap: Math.PI / 2 })))
+  const letakBatu = (peta ? hitungKavling(peta.spot).rawa : KAVLING.map(([x, z]) => ({ x, z, hadap: Math.PI / 2 })))
     .filter(k => k.x < LOKASI.kavling.pusat[0] - 2.2).slice(0, BATU_MAKS);
   const batu = letakBatu.map((k, i) => {
     const o = buatTandaKeramat();
@@ -157,7 +162,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
   });
   let batuAwal = 0, batuTarget = 0, batuGirang = false, keramatLalu: KeramatAdegan | undefined;
   /** pusat kumpulan batu (dilihat Pak Bono saat merinding) */
-  const pusatBatu = new THREE.Vector3(-23.5, 0.6, -5.2);
+  const pusatBatu = new THREE.Vector3(-24.5, 0.6, -5.25);
   // Papan kayu yang beterbangan saat membangun
   const papan = Array.from({ length: 7 }, () => {
     const o = mesh(new THREE.Group(), new THREE.BoxGeometry(0.9, 0.07, 0.2), m(0xc9a06a, { emissive: 0x2a6a50, emissiveIntensity: 0.5 }));
@@ -208,6 +213,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
   };
   for (const a of Object.values(aktor)) {
     rekamPose(a.dasar, a.badan, a.kepala, a.kiri, a.kanan, a.ujung, a.helm, a.papan, ...(a.kaki ?? []));
+    rekamPose(a.dasar, a.kanan?.getObjectByName('kunci-besar'));
   }
   const jemuran = p.jemuran;
   const jemuranPos = jemuran.group.position.clone();
@@ -732,7 +738,17 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
       case 'angkat_kunci': {
         const q = halus(lokal / 0.7);
         lihatKe(kamera, 0.6);
-        if (a.siapa === 'mbah' && a.kanan) a.kanan.rotation.set(0, 0.3 * q, -2.3 * q + Math.sin(t * 3) * 0.05 * q);
+        if (a.siapa === 'mbah' && a.kanan) {
+          // lengan terangkat ke samping (bukan melintasi kepala); kunci tetap tegak condong ke luar seperti obor
+          const angkat = -0.98 * q + Math.sin(t * 3) * 0.05 * q;
+          a.kanan.rotation.set(0, 0, angkat);
+          const kb = a.kanan.getObjectByName('kunci-besar');
+          if (kb) { // condong ke luar dan digeser menjauh dari wajah, cincinnya di samping kepala
+            kb.rotation.z = 0.3 + 0.3 * q - angkat;
+            kb.position.x += -0.557 * 0.32 * q;
+            kb.position.y += -0.83 * 0.32 * q;
+          }
+        }
         else lengan(0, 1 * q);
         kp.rotation.x -= 0.2 * q;
         ak.position.y = Math.sin(t * 2.2) * 0.04 * q;

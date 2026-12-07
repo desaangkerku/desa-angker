@@ -2,7 +2,7 @@
 body.rekam { background: #0b1620; --huruf: 'Fredoka', 'Nunito', ui-rounded, system-ui, sans-serif; --judul: 'Luckiest Guy', 'Fredoka', system-ui, sans-serif; }
 body.rekam #map { position: fixed; inset: 0; }
 /* Label nama, gelembung status, dan papan nama tempat dari web tidak ikut terekam */
-body.rekam .name-label, body.rekam .spot-label, body.rekam .gelembung { display: none !important; }
+body.rekam .label-layer, body.rekam .name-label, body.rekam .spot-label, body.rekam .gelembung, body.rekam .label-rumah, body.rekam .label-gapura { display: none !important; }
 
 /* Pinggiran gelap dan bintik film */
 #rekam-vinyet { position: fixed; inset: 0; z-index: 30; pointer-events: none;
