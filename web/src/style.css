@@ -26,7 +26,15 @@ button, input, select { font: inherit; color: inherit; }
 .map canvas { display: block; }
 .label-layer { position: absolute; inset: 0; --skala-label: 1; }
 /* label mengecil mengikuti jarak kamera (diatur scene.ts) */
-.label-layer .name-label, .label-layer .spot-label, .label-layer .label-rumah, .label-layer .label-gapura { zoom: var(--skala-label); }
+/* hanya ukuran huruf dan bantalan yang mengecil; posisi label (transform dari CSS2DRenderer) tidak boleh ikut diskalakan */
+.label-layer .name-label { font-size: calc(10px * var(--skala-label)); padding: 0.1em 0.7em; }
+.label-layer .spot-label { font-size: calc(11px * var(--skala-label)); padding: 0.27em 0.8em; }
+.label-layer .spot-label .spot-icon { font-size: 1.15em; }
+.label-layer .label-rumah { font-size: calc(10px * var(--skala-label)); padding: 0.3em 0.9em; }
+.label-layer .label-rumah b { font-size: 1.1em; }
+.label-layer .label-gapura { font-size: calc(10px * var(--skala-label)); padding: 0.4em 1em; }
+.label-layer .label-gapura b { font-size: 1.2em; }
+.label-layer .gelembung { font-size: calc(11px * var(--skala-label)); }
 .label-jauh .gelembung { display: none; }
 
 .spot-label {
