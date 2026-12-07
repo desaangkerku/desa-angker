@@ -2,6 +2,7 @@
 // Isinya: dengung rendah, angin, kotak musik yang agak sumbang (seram tapi lucu),
 // "wuss" tiap pergantian adegan, hentakan saat Pak Bono ditakuti, dan lonceng di akhir.
 import { writeFileSync } from 'node:fs';
+import { saatBatu, BATU_MAKS } from '../src/rekam-pilihan.ts';
 
 const SR = 44100;
 
@@ -41,6 +42,7 @@ export function buatMusik(rencana, berkas) {
   const PUKUL = [0.45, 1.05, 1.65], TEBANG = { awal: 0.55, jarak: 0.65, jatuh: 0.85 };
   const rebah = lama => Math.max(1.6, lama - 1.4);
   let sudahTebang = false;
+  let batu = Math.min(BATU_MAKS, rencana.keramat ?? 0); // batu keramat yang sudah berdiri
   rencana.adegan.forEach((a, j) => {
     const main = (siapa, aksi) => a.gaya !== 'akhir' && (a.pemain ?? []).some(p => p.siapa === siapa && p.aksi === aksi);
     if (main('mbah', 'panggil')) PUKUL.forEach(d => bunyi(awal[j] + d, 0.5, 640, 0.32, 'kayu', 1.1));
@@ -54,6 +56,20 @@ export function buatMusik(rencana, berkas) {
       }
       sudahTebang = true;
     }
+    // Batu keramat bermunculan: plop… plop.plop.plop (waktunya sama dengan src/panggung.ts lewat saatBatu)
+    if (a.keramat?.jadi !== undefined && a.gaya !== 'akhir') {
+      const jadi = Math.max(0, Math.min(BATU_MAKS, Math.round(a.keramat.jadi))), baru = Math.max(0, jadi - batu);
+      for (let k = 0; k < baru; k++) {
+        const d = awal[j] + saatBatu(k, baru, a.detik), naik = 1 + (k % 5) * 0.09;
+        bunyi(d, 0.16, 330 * naik, 0.2, 'kayu', k % 2 ? 0.7 : 1.3);
+        bunyi(d + 0.03, 0.22, 880 * naik, 0.035, 'lonceng', k % 2 ? 1.3 : 0.7);
+      }
+      batu = Math.max(batu, jadi);
+    }
+    if (a.keramat?.girang && a.gaya !== 'akhir') // cekikikan arwah dari dalam batu
+      for (let d = 0.15, k = 0; d < a.detik - 0.3; d += 0.13, k++) bunyi(awal[j] + d, 0.11, [988, 1175, 1319, 1109, 1480][k % 5], 0.03, 'lonceng', k % 2 ? 0.6 : 1.4);
+    if ((a.pemain ?? []).some(p => p.siapa === 'bono' && p.aksi === 'merinding') && a.gaya !== 'akhir') // brrr... gigi gemeletuk
+      for (let d = 0.3; d < a.detik - 0.3; d += 0.09) bunyi(awal[j] + d, 0.05, 2200 + (d * 37 % 1) * 600, 0.025, 'kayu', 1);
     // Bunyi transisi mengikuti jenisnya (lihat src/rekam-pilihan.ts TRANSISI)
     const tr = a.transisi;
     if (j > 0 || tr) {
