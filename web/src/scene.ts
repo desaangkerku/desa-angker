@@ -18,6 +18,7 @@ import { BAMBU, BUKIT, LUAS, POS, SAWAH, buatPinggiran } from './pinggiran';
 import { buatHewan } from './hewan';
 import { buatPedagangLewat } from './pedagang';
 import { suasana } from './langit';
+import { buatCakrawala } from './cakrawala';
 import { buatSamaran, samaranOcong, type Samaran } from './samaran';
 import { pasangTakut } from './takut';
 import { faseDari } from './waktu';
@@ -78,6 +79,8 @@ export interface DesaScene {
   ucap: (id: string, teks: string) => void;
   /** hiasan acara (Natal, Tahun Baru) */
   setAcara: (a: Acara) => void;
+  /** gerhana bulan merah di langit (malam Jumat) */
+  setGerhana: (ya: boolean) => void;
   /** dipanggil tiap kembang api meledak */
   onLetus: (cb: () => void) => void;
   /** mode rekam video: kamera diatur tiap gambar oleh fungsi ini; null = kembali ke kendali biasa */
@@ -90,6 +93,8 @@ export interface DesaScene {
   rintangan: () => { rintangan: { x: number; z: number; r: number }[]; spot: { x: number; z: number }[] };
   /** label yang menempel di benda (tampil di atas peta) */
   label: (el: HTMLElement, induk: THREE.Object3D, tinggi: number) => void;
+  /** benda tambahan yang tidak boleh ditembus arwah saat berjalan (tidak mengubah kavling) */
+  halangi: (o: { x: number; z: number; r: number }) => void;
   /** kamera meluncur ke titik ini */
   fokusKe: (x: number, z: number, dekat?: boolean) => void;
   /** posisi kamera dan titik yang dilihat sekarang */
@@ -109,6 +114,8 @@ export interface Pemeran {
   lapang: (x: number, z: number, r: number) => boolean;
   /** arwah warga yang berkeliaran */
   warga: () => THREE.Object3D[];
+  /** mode rekam: tampilkan Lapangan Gentayangan (atau kembali ke desa) tanpa memindahkan arwah pengunjung */
+  wilayah: (w: Wilayah) => void;
   /** dipanggil tepat setelah tiap gambar selesai digambar (untuk memotret kanvas) */
   setelahGambar: (fn: ((kanvas: HTMLCanvasElement) => void) | null) => void;
   /** tambahkan benda baru ke desa (tokoh/properti khusus video, misalnya arwah tukang dan rumah ghaib) */
@@ -171,10 +178,14 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     new THREE.MeshBasicMaterial({ color: 0xf3edd2 }),
   );
   moon.position.set(-45, 40, -80);
-  scene.add(moon);
+  moon.visible = false; // bulan kini bagian dari cakrawala (ikut kamera, bisa gerhana)
+
+  // Cakrawala: langit bergradasi, gunung berkabut, hutan pinus, matahari, awan, bintang, bulan
+  const cakrawala = buatCakrawala();
+  scene.add(cakrawala.group);
 
   // Ground + hills
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(170, 72), mat(COL.ground));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(330, 72), mat(COL.ground));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
@@ -273,6 +284,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   scene.add(dekorasi.natal, dekorasi.tahun, dekorasi.api, dekorasi.kilat);
   let acara: Acara = { natal: false, tahunBaru: null, kembangApi: 0, kabar: null };
   let rintanganAcara: { x: number; z: number; r: number }[] = [];
+  const rintanganTambahan: { x: number; z: number; r: number }[] = [];
   let letusCb = () => {};
 
   const pinggiran = buatPinggiran();
@@ -619,7 +631,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       p.z += Math.cos(arah) * v;
       const beda = Math.atan2(Math.sin(arah - arwahGroup.rotation.y), Math.cos(arah - arwahGroup.rotation.y));
       arwahGroup.rotation.y += beda * Math.min(1, dt * 10);
-      const halangan = wilayahKini === 'lapangan' ? lapangan.rintangan : [...rintangan, ...rintanganAcara, { x: mbah.group.position.x, z: mbah.group.position.z, r: 1.2 }];
+      const halangan = wilayahKini === 'lapangan' ? lapangan.rintangan : [...rintangan, ...rintanganAcara, ...rintanganTambahan, { x: mbah.group.position.x, z: mbah.group.position.z, r: 1.2 }];
       for (const o of halangan) {
         const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + 0.4;
         if (d < min && d > 0.001) { p.x = o.x + (dx / d) * min; p.z = o.z + (dz / d) * min; }
@@ -829,6 +841,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       if (camera.position.distanceTo(kameraTuju.pos) < 0.05) kameraTuju = null;
     }
     for (const f of tiapGambarTambahan) f(t, dt, malamKini);
+    cakrawala.animate(t, camera.position);
     if (wilayahKini === 'lapangan') lapangan.animate(t, dt, malamKini);
     else gapuraDesa.animate(t);
     if (sutradaraFn) sutradaraFn(t, dt, camera, controls.target, { ocong: ocong.position, mbah: mbah.group.position, bono: bono.group.position, jemuran: jemuran.group.position });
@@ -872,7 +885,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       // Below 0.5 "night" the light is the sun: east in the morning, west in the evening, in front of the village
       if (s.malam >= 0.5) arahCahaya.set(-20, 30, -10);
       else arahCahaya.set((12 - jam) * 4, 30, 16);
-      moon.visible = s.malam > 0.5;
+      cakrawala.setWaktu(jam, s.malam);
       wispMat.opacity = 0.8 * s.malam;
       wisps.visible = s.malam > 0.05;
       terapkanMalam(s.malam);
@@ -907,6 +920,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       if (w === wilayahKini) return;
       wilayahKini = w;
       lapangan.group.visible = w === 'lapangan';
+      cakrawala.group.visible = w === 'desa'; // lapangan punya bukit dan bulannya sendiri
       const tuju = w === 'lapangan' ? lapangan.datang
         : { x: GAPURA_DESA.x + Math.sin(hadapGapura) * 3.2, z: GAPURA_DESA.z + Math.cos(hadapGapura) * 3.2, hadap: hadapGapura };
       arwahGroup.position.set(tuju.x, 0, tuju.z);
@@ -921,6 +935,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       terapkanMalam(suasana(jamKini).malam); // lampu lapangan ikut menyala/padam sesuai jam
       wilayahCb.forEach(cb => cb(w));
     },
+    setGerhana(ya) { cakrawala.setGerhana(ya); },
     setAcaraLapangan(a) {
       lapangan.setAcara(a);
       tulisLabelGapura(a.jalan);
@@ -1025,8 +1040,15 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
         return n;
       },
       didalam: (v, tepi = 0.3) => penghalang.some(o => o.g.visible && o.kotak.clone().expandByScalar(tepi).containsPoint(v)),
-      lapang: (x, z, r) => [...rintangan, ...titikSpot].every(o => Math.hypot(o.x - x, o.z - z) > o.r + r),
+      lapang: (x, z, r) => (wilayahDi(x) === 'lapangan' ? lapangan.rintangan : [...rintangan, ...titikSpot]).every(o => Math.hypot(o.x - x, o.z - z) > o.r + r),
       warga: () => [...lain.values()].map(o => o.g),
+      wilayah(w) {
+        if (w === wilayahKini) return;
+        wilayahKini = w;
+        lapangan.group.visible = w === 'lapangan';
+        cakrawala.group.visible = w === 'desa';
+        terapkanMalam(suasana(jamKini).malam);
+      },
       setelahGambar(fn) { setelahGambar = fn; },
     }),
     sutradara(fn) {
@@ -1036,6 +1058,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     },
     tambahan(o, tiapGambar) { scene.add(o); if (tiapGambar) tiapGambarTambahan.push(tiapGambar); },
     rintangan: () => ({ rintangan, spot: titikSpot }),
+    halangi(o) { rintanganTambahan.push(o); },
     label(el, induk, tinggi) { const tag = new CSS2DObject(el); tag.position.set(0, tinggi, 0); induk.add(tag); },
     fokusKe(x, z, dekat = false) {
       focusTarget = null;

@@ -196,6 +196,21 @@ button, input, select { font: inherit; color: inherit; }
 .rank { font-size: 20px; font-weight: 800; color: var(--glow); text-align: center; }
 .rank-num { text-align: right; }
 
+/* Klasemen blok: tiap blok punya lambang, warna, dan gelar sesuai peringkat */
+.blok-kartu { grid-template-columns: 54px 1fr auto !important; border-left: 4px solid var(--warna) !important; background: linear-gradient(90deg, color-mix(in srgb, var(--warna) 14%, var(--panel-solid)), var(--panel-solid) 70%) !important; }
+.blok-kartu.juara { border-color: color-mix(in srgb, var(--glow) 55%, transparent) !important; border-left-color: var(--warna) !important; box-shadow: 0 0 18px rgba(255, 196, 107, 0.22); }
+.blok-lambang { position: relative; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: color-mix(in srgb, var(--warna) 22%, #0b1620); border: 2px solid var(--warna); }
+.blok-lambang b { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #10202a; background: var(--glow); }
+.blok-gelar { font-size: 11px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; color: var(--warna); }
+.juara .blok-gelar { color: var(--glow); }
+.blok-julukan { font-size: 13px; font-style: italic; color: var(--warna); }
+.blok-ket { margin-top: 3px; color: var(--text); opacity: 0.85; }
+.blok-kartu .rank-num strong { font-size: 20px; }
+
+/* Tombol tutup halaman (Kabar, Kartu Arwah, Blok) */
+.sheet-tutup { position: sticky; top: 10px; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; margin: 10px 12px -50px auto; border-radius: 12px; border: 1px solid var(--line); background: rgba(13, 24, 32, 0.92); color: var(--text); font-size: 17px; cursor: pointer; }
+.sheet-tutup:hover { border-color: var(--moss); }
+
 /* ---------- Tabs ---------- */
 .tabs {
   position: absolute; left: 0; right: 0; bottom: 0; height: 64px;
@@ -474,6 +489,18 @@ button.jam { width: 100%; padding: 0; border: 0; background: none; color: inheri
 .label-gapura.ramai { border-color: #ffe08a; color: #ffe9b0; animation: gapura-ramai 1.6s ease-in-out infinite; }
 @keyframes gapura-ramai { 50% { box-shadow: 0 0 22px rgba(255, 224, 138, 0.6); } }
 .tanpa-label .label-gapura { visibility: hidden; }
+.label-blok {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 4px 10px; border-radius: 10px;
+  background: rgba(10, 22, 28, 0.85); border: 1px solid var(--warna);
+  font-size: 10px; line-height: 1.2; color: var(--warna); white-space: nowrap; pointer-events: none;
+}
+.label-blok b { font-size: 12px; color: #fff; }
+.label-blok span { font-style: italic; }
+.label-blok i { font-style: normal; font-weight: 800; color: #e9efe9; }
+.label-blok.juara { border-color: #ffc46b; box-shadow: 0 0 14px rgba(255, 196, 107, 0.45); }
+.label-blok.juara i { color: #ffc46b; }
+.tanpa-label .label-blok { visibility: hidden; }
 .tirai-gaib {
   position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: 0;
   background: radial-gradient(circle at 50% 50%, #6b3fd1 0%, #1a0d33 45%, #05030a 100%);

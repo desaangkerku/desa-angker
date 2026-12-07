@@ -57,6 +57,8 @@ export const LOKASI = {
   tengah: { pusat: [0.5, 5.5], depan: 0.4, teks: 'jalan setapak di tengah desa' },
   kavling: { pusat: [-18.4, -5.4], depan: 1.5, teks: 'kavling Blok Rawa, lahan rumah ghaib para arwah' },
   proyek: { pusat: [27, 10], depan: -1.15, teks: 'Zona Proyek Pak Bono di timur desa dekat jalan raya, tempat pohon yang ditebang' },
+  gapura: { pusat: [-2.1, 21.2], depan: 2.92, teks: 'depan Gapura Gaib (pusaran ungu) di seberang jalan lama, pintu ke Lapangan Gentayangan' },
+  lapangan: { pusat: [700, -8.4], depan: 0, teks: 'Lapangan Gentayangan, wilayah acara para arwah: lahan kosong berkabut, panggung bambu "DISEWAKAN", obor, ayunan bergoyang sendiri' },
 } as const;
 /** Kavling Blok Rawa tempat rumah ghaib dibangun (urut dari yang paling dekat panggung). */
 const KAVLING: [number, number][] = [[-22.75, -5.25], [-22.75, -1.75], [-22.75, -8.75], [-26.25, -5.25], [-26.25, -1.75], [-26.25, -8.75]];
@@ -246,6 +248,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
   function adegan(tempat: Lokasi, pemain: Pemain[], kameraDari: THREE.Vector3 | null, waktuSiang: boolean, keramat?: KeramatAdegan) {
     lokasi = LOKASI[tempat] ? tempat : 'tengah';
     siang = waktuSiang;
+    p.wilayah?.(lokasi === 'lapangan' ? 'lapangan' : 'desa'); // lapangannya jauh dari desa, hanya digambar saat dipakai
     const L = LOKASI[lokasi];
     pusat.set(L.pusat[0], 0, L.pusat[1]);
     depan.set(Math.sin(L.depan), 0, Math.cos(L.depan));

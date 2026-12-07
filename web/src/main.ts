@@ -11,6 +11,8 @@ import { pasangJalan } from './jalan';
 import { faseDari, jamWib, tulisJam, hariKe, sisaPenggusuran } from './waktu';
 import { acaraKini } from './acara';
 import { acaraLapangan } from './lapangan';
+import { malamJumat } from './cakrawala';
+import { CIRI_BLOK, GELAR_BLOK, pasangCiriBlok, type BlokId } from './blokpeta';
 import { fotoHantu } from './foto';
 import { IKON } from './ikon';
 import { pasangRumahWarga } from './rumahwarga';
@@ -91,6 +93,7 @@ app.innerHTML = `
   </aside>
 
   <section id="sheet" class="sheet" hidden>
+    <button class="sheet-tutup" id="sheet-tutup" aria-label="Tutup, kembali ke peta">✕</button>
     <div class="sheet-inner" id="sheet-body"></div>
   </section>
 
@@ -129,6 +132,7 @@ function perbaruiWaktu() {
   const teks = acara.kabar ?? (lap.jalan ? `Lagi ada acara di Lapangan Gentayangan: ${lap.jalan.judul}. Masuk lewat Gapura Gaib!` : fase.kabar);
   if (kabar.textContent !== teks) kabar.textContent = teks;
   document.body.dataset.fase = fase.id;
+  scene.setGerhana(malamJumat());
   scene.setWaktu(jam);
   suara.setWaktu(jam, suasana(jam).malam);
 }
@@ -287,7 +291,15 @@ const muatStatistik = () => ambilStatistik().then(s => {
   }
   stat = s;
   document.getElementById('stat-penghuni')!.textContent = fmt.format(s.total);
+  aturKlasemenPeta();
 });
+// Ciri khas tiap blok di peta (beringin, sumur, rawa) dengan hiasan sesuai peringkat klasemen
+const ciriBlok = pasangCiriBlok(scene);
+function aturKlasemenPeta() {
+  const n = (id: string) => stat?.blok[id] ?? desa.blok.find(b => b.id === id)?.penghuni ?? 0;
+  ciriBlok.setKlasemen(desa.blok.map(b => b.id).sort((a, b) => n(b) - n(a)));
+}
+aturKlasemenPeta();
 muatStatistik();
 
 /** Juru Kunci bisa memverifikasi atau memberi poin kapan saja, jadi kartu yang sedang dibuka disegarkan sendiri. */
@@ -315,6 +327,9 @@ const renderers: Record<string, () => void> = {
 document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach(btn => {
   btn.addEventListener('click', () => openTab(btn.dataset.tab!));
 });
+// Tombol ✕ (dan Esc) menutup halaman Kabar, Kartu Arwah, atau Blok, kembali ke peta
+document.getElementById('sheet-tutup')!.addEventListener('click', () => openTab('peta'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) openTab('peta'); });
 
 function openTab(tab: string) {
   document.querySelectorAll('.tabs button').forEach(b =>
@@ -1001,20 +1016,27 @@ function renderBlok() {
   sheetBody.innerHTML = `
     <h2>Klasemen Blok</h2>
     <p class="muted">Tiga blok berebut jadi yang paling ramai arwahnya. Ajak temanmu pindah ke blokmu.</p>
-    <ol class="ranking">
+    <ol class="ranking blok-klasemen">
       ${sorted
-        .map((b, i) => `
-          <li>
-            <span class="rank">${i + 1}</span>
+        .map((b, i) => {
+          const c = CIRI_BLOK[b.id as BlokId], g = GELAR_BLOK[Math.min(i, GELAR_BLOK.length - 1)];
+          return `
+          <li class="blok-kartu${i === 0 ? ' juara' : ''}" style="--warna:${c?.warna ?? 'var(--moss)'}">
+            <span class="blok-lambang" aria-hidden="true">${c?.lambang ?? '🏚️'}<b>${i + 1}</b></span>
             <div>
+              <span class="blok-gelar">${g.ikon} ${g.nama}</span>
               <strong>${esc(b.nama)}</strong>
+              ${c ? `<span class="blok-julukan">“${c.julukan}”</span><span class="muted small">${c.semboyan}</span>` : ''}
               <span class="muted small">Kuncen: ${b.kuncen ? esc(b.kuncen) : 'belum ada'}</span>
+              <span class="blok-ket small">${g.ket}</span>
             </div>
             <div class="rank-num">
               <strong>${fmt.format(b.penghuni)}</strong>
+              <span class="muted small">arwah</span>
               <span class="muted small">+${fmt.format(b.mingguIni)} minggu ini</span>
             </div>
-          </li>`)
+          </li>`;
+        })
         .join('')}
     </ol>
     <button class="btn" id="ke-kartu">Pilih blok lewat Kartu Arwah</button>
