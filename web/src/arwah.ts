@@ -1,7 +1,7 @@
 // Arwah Level 1-2 (belum memilih wujud): roh kabut kecil. Siang hari pura-pura jadi balon.
 // Menghadap +z, melayang di atas y=0, tinggi sekitar 2,6 unit seperti hantu lain.
 import * as THREE from 'three';
-import { bola, lengan, m, mesh, pipi, putar, wajah, type ModelHantu } from './hantu3d';
+import { bola, lengan, m, mesh, pipi, putar, wajah, GAYA_JALAN, type ModelHantu } from './hantu3d';
 import type { Samaran } from './samaran';
 
 export interface PilihanArwah {
@@ -107,14 +107,17 @@ export function buatArwah({ level, lain = false }: PilihanArwah): ModelHantu {
     mesh(mataBesar, bola(0.03), putih, [-0.065, -0.09, 0.05], [1, 1, 0.4]);
   }
 
-  return { group: g, kedip, animate: t => {
+  return { group: g, kedip, animate: (t, laju = 0) => {
+    const k = Math.min(1, laju);
     b.position.y = 1.55 + Math.sin(t * 1.7) * 0.08;
-    b.rotation.z = Math.sin(t * 1.1) * 0.05;
+    b.rotation.set(0, 0, Math.sin(t * 1.1) * 0.05);
+    if (laju > 0.01) GAYA_JALAN.arwah(t, laju, b, {});
     const p = geo.attributes.position as THREE.BufferAttribute;
+    const cepat = 2.4 + k * 3, seret = 0.4 + k * 0.5; // saat melayang maju ekor meliuk lebih cepat dan terseret ke belakang
     for (let i = 0; i < p.count; i++) { // ekor meliuk, makin ke ujung makin jauh
       const y = asal[i * 3 + 1], d = Math.max(0, -0.3 - y);
-      p.setX(i, asal[i * 3] + Math.sin(t * 2.4 - d * 3.2) * 0.32 * d * d + 0.22 * d * d);
-      p.setZ(i, asal[i * 3 + 2] - 0.4 * d * d);
+      p.setX(i, asal[i * 3] + Math.sin(t * cepat - d * 3.2) * 0.32 * d * d + 0.22 * d * d);
+      p.setZ(i, asal[i * 3 + 2] - seret * d * d);
     }
     p.needsUpdate = true;
     tangan.forEach((o, i) => (o.rotation.z = dua && i === 1 ? 0 : Math.sin(t * 2.2 + i * Math.PI) * 0.2));

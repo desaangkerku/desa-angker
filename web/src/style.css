@@ -461,3 +461,30 @@ button.jam { width: 100%; padding: 0; border: 0; background: none; color: inheri
 .pilih-wujud.terkunci { border-color: var(--line); box-shadow: none; }
 .pilih-wujud.terkunci .wujud { cursor: default; opacity: 0.72; filter: saturate(0.6); }
 .pilih-wujud.terkunci .wujud:hover { border-color: var(--line); }
+
+/* Gapura Gaib & Lapangan Gentayangan */
+.label-gapura {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 4px 10px; border-radius: 10px;
+  background: rgba(30, 16, 52, 0.85); border: 1px solid rgba(178, 140, 255, 0.6);
+  font-size: 10px; line-height: 1.2; color: #e2d4ff; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 0 14px rgba(155, 107, 255, 0.35);
+}
+.label-gapura b { font-size: 12px; color: #fff; }
+.label-gapura.ramai { border-color: #ffe08a; color: #ffe9b0; animation: gapura-ramai 1.6s ease-in-out infinite; }
+@keyframes gapura-ramai { 50% { box-shadow: 0 0 22px rgba(255, 224, 138, 0.6); } }
+.tanpa-label .label-gapura { visibility: hidden; }
+.tirai-gaib {
+  position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at 50% 50%, #6b3fd1 0%, #1a0d33 45%, #05030a 100%);
+  transition: opacity 0.4s ease;
+}
+.tirai-gaib.tutup { opacity: 1; pointer-events: auto; }
+.tombol-pulang {
+  position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 6;
+  padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(122, 255, 208, 0.55);
+  background: rgba(10, 30, 26, 0.88); color: #c9fff0; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.tombol-pulang[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .tirai-gaib { transition: none; } .label-gapura.ramai { animation: none; } }

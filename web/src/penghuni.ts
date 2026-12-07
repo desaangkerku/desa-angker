@@ -16,7 +16,7 @@ export interface Penghuni {
   online: boolean;
   status: string | null;
   /** posisi asli; null = berjalan sendiri */
-  pos: { x: number; z: number } | null;
+  pos: { x: number; z: number; r?: 0 | 1 } | null;
 }
 
 export function pasangPenghuni(tampil: (p: Penghuni[]) => void) {
@@ -43,14 +43,14 @@ export function pasangPenghuni(tampil: (p: Penghuni[]) => void) {
       } else {
         idPeta.set(o.id, o.id);
         const h = hantuById(o.wujud)?.nama ?? 'Arwah';
-        tamu.push({ id: o.id, kartu: null, nama: `${h} ${o.kode}`, label: `${h} ${o.kode}`, wujud: o.wujud, level: o.level, online: true, status: null, pos: { x: o.x, z: o.z } });
+        tamu.push({ id: o.id, kartu: null, nama: `${h} ${o.kode}`, label: `${h} ${o.kode}`, wujud: o.wujud, level: o.level, online: true, status: null, pos: { x: o.x, z: o.z, r: o.r } });
       }
     }
     tampil([...tamu, ...baris.filter(b => b.id !== saya).map((b): Penghuni => {
       const o = hadir.get(b.id), h = hantuById(b.wujud);
       return {
         id: b.id, kartu: b.id, nama: b.nama, label: h ? `${b.nama} · ${h.nama}` : b.nama, wujud: h?.id ?? null, level: b.tingkat >= 2 ? 2 : 1,
-        online: !!o || (b.online && Date.now() - (pergi.get(b.id) ?? 0) > 180_000), status: b.status, pos: o ? { x: o.x, z: o.z } : null,
+        online: !!o || (b.online && Date.now() - (pergi.get(b.id) ?? 0) > 180_000), status: b.status, pos: o ? { x: o.x, z: o.z, r: o.r } : null,
       };
     })]);
   }

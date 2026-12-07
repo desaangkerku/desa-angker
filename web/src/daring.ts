@@ -6,8 +6,9 @@ import { supabase } from './db';
 import { LUAS } from './pinggiran';
 import { hantuById, type HantuId } from './hantu';
 
-export interface ArwahLain { id: string; wujud: HantuId | null; level: 1 | 2; kode: number; kartu: string | null; x: number; z: number }
-interface Kirim { w: string | null; l?: number; k: number; a?: string | null; x: number; z: number; t: number }
+/** r = 1: sedang di Lapangan Gentayangan (x, z relatif ke pusat lapangan) */
+export interface ArwahLain { id: string; wujud: HantuId | null; level: 1 | 2; kode: number; kartu: string | null; x: number; z: number; r: 0 | 1 }
+interface Kirim { w: string | null; l?: number; k: number; a?: string | null; x: number; z: number; r?: number; t: number }
 
 /** Batas per ruang menjaga HP tetap lancar dan kuota pesan Supabase tetap hemat. */
 export const MAKS_RUANG = 15;
@@ -22,13 +23,13 @@ function periksa(id: string, d: Partial<Kirim> | undefined): ArwahLain | null {
   const x = angka(d?.x), z = angka(d?.z);
   if (!d || x === null || z === null) return null;
   const k = Number.isInteger(d.k) && d.k! >= 100 && d.k! <= 999 ? d.k! : 100;
-  return { id, wujud: hantuById(typeof d.w === 'string' ? d.w : null)?.id ?? null, level: d.l === 2 ? 2 : 1, kode: k, kartu: typeof d.a === 'string' && /^[0-9a-f-]{36}$/.test(d.a) ? d.a : null, x, z };
+  return { id, wujud: hantuById(typeof d.w === 'string' ? d.w : null)?.id ?? null, level: d.l === 2 ? 2 : 1, kode: k, kartu: typeof d.a === 'string' && /^[0-9a-f-]{36}$/.test(d.a) ? d.a : null, x, z, r: d.r === 1 ? 1 : 0 };
 }
 
 export function pasangDaring(cb: {
-  posisi: () => { x: number; z: number };
+  posisi: () => { x: number; z: number; r?: 0 | 1 };
   daftar: (lain: ArwahLain[]) => void;
-  gerak: (id: string, x: number, z: number) => void;
+  gerak: (id: string, x: number, z: number, r: 0 | 1) => void;
   jumlah: (n: number | null) => void;
   /** seseorang baru mengganti statusnya */
   kabar: () => void;
@@ -54,7 +55,7 @@ export function pasangDaring(cb: {
 
   const isi = (): Kirim => {
     const p = cb.posisi();
-    return { w: wujud, l: level, k: kode, a: kartu, x: +p.x.toFixed(2), z: +p.z.toFixed(2), t: masuk };
+    return { w: wujud, l: level, k: kode, a: kartu, x: +p.x.toFixed(2), z: +p.z.toFixed(2), r: p.r ?? 0, t: masuk };
   };
 
   function sinkron(k: RealtimeChannel) {
@@ -91,7 +92,7 @@ export function pasangDaring(cb: {
       .on('presence', { event: 'join' }, ({ key }) => { if (key !== saya) paksa = true; }) // beri tahu posisi terbaru ke pendatang
       .on('broadcast', { event: 'g' }, ({ payload }) => {
         const x = angka(payload?.x), z = angka(payload?.z);
-        if (kanal === k && typeof payload?.i === 'string' && x !== null && z !== null) cb.gerak(payload.i, x, z);
+        if (kanal === k && typeof payload?.i === 'string' && x !== null && z !== null) cb.gerak(payload.i, x, z, payload?.r === 1 ? 1 : 0);
       })
       .on('broadcast', { event: 'u' }, () => { if (kanal === k) cb.kabar(); })
       .on('broadcast', { event: 'o' }, () => { if (kanal === k) cb.obrolan?.(); })
@@ -114,7 +115,7 @@ export function pasangDaring(cb: {
     kirimTerakhir = Date.now();
     paksa = false;
     akhir = { x: p.x, z: p.z };
-    void kanal.send({ type: 'broadcast', event: 'g', payload: { i: saya, x: +p.x.toFixed(2), z: +p.z.toFixed(2) } });
+    void kanal.send({ type: 'broadcast', event: 'g', payload: { i: saya, x: +p.x.toFixed(2), z: +p.z.toFixed(2), r: p.r ?? 0 } });
   }, 200);
 
   // Sendirian di ruang lanjutan: coba kembali ke ruang 1, siapa tahu sudah lengang
@@ -135,6 +136,8 @@ export function pasangDaring(cb: {
     kabari() { if (tersambung && kanal && orang > 1) void kanal.send({ type: 'broadcast', event: 'u', payload: {} }); },
     /** minta arwah lain di ruang ini mengambil obrolan terbaru (isi pesannya tetap dari database) */
     kabariObrolan() { if (tersambung && kanal && orang > 1) void kanal.send({ type: 'broadcast', event: 'o', payload: {} }); },
+    /** baru lewat gapura: kabari arwah lain segera (posisi dan wilayah baru) */
+    pindahWilayah() { paksa = true; if (tersambung && kanal) void kanal.track(isi()); },
     setWujud(w: HantuId | null, l: 1 | 2, id: string | null = null) {
       if (w === wujud && l === level && id === kartu) return;
       kartu = id;

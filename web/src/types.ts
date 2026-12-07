@@ -35,6 +35,8 @@ export interface Desa {
   blok: Blok[];
   /** jumlah anggota per jenis hantu, diisi Juru Kunci dari data pendaftar */
   pasukan: Record<string, number>;
+  /** Lapangan Gentayangan: daftar acara (waktu WIB, format ISO) */
+  lapangan?: { acara: import('./lapangan').AcaraLapangan[] };
 }
 
 export interface KartuArwah {

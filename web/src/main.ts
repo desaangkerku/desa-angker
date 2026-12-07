@@ -10,6 +10,7 @@ import { pasangPenghuni, type Penghuni } from './penghuni';
 import { pasangJalan } from './jalan';
 import { faseDari, jamWib, tulisJam, hariKe, sisaPenggusuran } from './waktu';
 import { acaraKini } from './acara';
+import { acaraLapangan } from './lapangan';
 import { fotoHantu } from './foto';
 import { IKON } from './ikon';
 import { pasangRumahWarga } from './rumahwarga';
@@ -109,7 +110,11 @@ const petaTips = document.getElementById('peta-tips')!;
 scene.onGeser(() => (petaTips.hidden = true));
 setTimeout(() => (petaTips.hidden = true), 12_000);
 
+/** Acara Lapangan Gentayangan dari desa.json: yang sedang berlangsung dan yang berikutnya. */
+function acaraLap() { return acaraLapangan(desa.lapangan?.acara); }
+
 // Desa mengikuti jam WIB
+let acaraLapTerakhir = '-';
 function perbaruiWaktu() {
   const jam = jamWib();
   const fase = faseDari(jam);
@@ -118,7 +123,10 @@ function perbaruiWaktu() {
   const kabar = document.getElementById('jam-kabar')!;
   const acara = acaraKini(jam);
   scene.setAcara(acara);
-  const teks = acara.kabar ?? fase.kabar;
+  const lap = acaraLap();
+  const kunciLap = `${lap.jalan?.judul ?? ''}|${lap.nanti?.judul ?? ''}`;
+  if (kunciLap !== acaraLapTerakhir) { acaraLapTerakhir = kunciLap; scene.setAcaraLapangan(lap); }
+  const teks = acara.kabar ?? (lap.jalan ? `Lagi ada acara di Lapangan Gentayangan: ${lap.jalan.judul}. Masuk lewat Gapura Gaib!` : fase.kabar);
   if (kabar.textContent !== teks) kabar.textContent = teks;
   document.body.dataset.fase = fase.id;
   scene.setWaktu(jam);
@@ -180,7 +188,11 @@ const sentuh = (e: Event) => {
 ['pointerup', 'keydown'].forEach(n => document.addEventListener(n, sentuh, true));
 
 scene.onLetus(() => suara.letus());
-const jalan = pasangJalan(scene, desa, () => lipatPapan(true));
+const jalan = pasangJalan(scene, desa, () => lipatPapan(true), {
+  // Gapura Gaib hanya untuk arwah yang sudah berwujud hantu (bukan Arwah Baru / Arwah Penasaran)
+  tolak: () => (!kartu || kartu.ditolak ? 'tamu' : hantuById(kartu.wujud) ? null : 'belum-hantu'),
+  acara: acaraLap,
+});
 
 const sheet = document.getElementById('sheet')!;
 const sheetBody = document.getElementById('sheet-body')!;
@@ -188,9 +200,9 @@ const sheetBody = document.getElementById('sheet-body')!;
 const online = document.getElementById('online')!;
 const penghuni = pasangPenghuni(scene.setLain);
 const daring = pasangDaring({
-  posisi: scene.posisi,
+  posisi: scene.posisiDaring,
   daftar: penghuni.setLain,
-  gerak: (id, x, z) => { const p = penghuni.idDiPeta(id); if (p) scene.gerakLain(p, x, z); },
+  gerak: (id, x, z, r) => { const p = penghuni.idDiPeta(id); if (p) scene.gerakLain(p, x, z, r); },
   kabar: penghuni.segera,
   obrolan: () => segeraObrolan(),
   jumlah: n => {
@@ -198,6 +210,7 @@ const daring = pasangDaring({
     online.textContent = n === 1 ? 'Baru kamu yang online' : `${n} arwah online di sini`;
   },
 });
+scene.onWilayah(() => daring.pindahWilayah()); // arwah lain langsung tahu kita pindah wilayah
 
 // Rumah ghaib warga (satu per Kartu Arwah terverifikasi) dan bola energi
 const rumahWarga = pasangRumahWarga(scene);
@@ -213,7 +226,7 @@ energi.onAmbil(h => {
   tampilkanArwah(kartu);
   if (kartuTerbuka()) renderKartu();
 });
-if (import.meta.env.DEV) Object.assign(window, { __rumah: rumahWarga });
+if (import.meta.env.DEV) Object.assign(window, { __rumah: rumahWarga, __scene: scene });
 const bolehEnergi = (k: KartuArwah | null) => !!k && !k.ditolak && (MODE === 'lokal' || k.terverifikasi);
 
 const tampilkanArwah = (k: KartuArwah) => {

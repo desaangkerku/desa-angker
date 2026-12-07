@@ -5,6 +5,7 @@ import { fotoTempat } from './foto';
 import { suara } from './suara';
 import { faseDari, jamWib } from './waktu';
 import { acaraKini } from './acara';
+import { tulisWaktuAcara, type AcaraLapangan } from './lapangan';
 
 const KOSONG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const siang = () => faseDari(jamWib()).id === 'siang';
@@ -37,9 +38,20 @@ const TOKOH: Record<string, Tokoh> = {
   bakso: { nama: 'Mas Bakso', tombol: 'Beli', kata: () => ['Satu mangkuk, ya? Eh… kamu bisa makan nggak sih?', 'Tiap lewat sini pelanggannya Mbah Kunci doang. Sama kucing.', 'Kemarin ada yang pesan bakso, pas saya noleh orangnya ilang. Mangkuknya juga.', 'Jangan bilang Pak Bono saya mangkal di sini, ya.'] },
   sate: { nama: 'Pak Sate', tombol: 'Pesan', kata: () => ['Sepuluh tusuk, pakai lontong? Bayarnya pakai daun juga boleh, asal bukan daun kuburan.', 'Asapnya wangi, kan? Ocong tadi sampai lompat ke sini.', 'Saya jualan malam karena siang panas. Pelanggan malam di sini… agak dingin tangannya.', 'Kok dari tadi yang beli nggak napak tanah ya…'] },
   kucing: { nama: 'Kucing Hitam', tombol: 'Elus', kata: () => ['Meong.', '(Dia menatap Ocong lama sekali.)', '(Dia mendengkur. Mencurigakan.)'] },
+  // Gapura Gaib & Lapangan Gentayangan: tombol dan kalimatnya diatur di pasangJalan (tergantung boleh masuk / ada acara)
+  gapura: { nama: 'Gapura Gaib', tombol: 'Lihat', kata: () => [] },
+  gapurapulang: { nama: 'Gapura Pulang', tombol: 'Pulang', kata: () => [] },
+  papanlapangan: { nama: 'Papan Lapangan', tombol: 'Baca', kata: () => [] },
 };
 
-export function pasangJalan(scene: DesaScene, desa: Desa, sebelumMulai: () => void) {
+/** Siapa yang boleh lewat Gapura Gaib, dan acara di Lapangan Gentayangan. */
+export interface Gerbang {
+  /** null = boleh masuk; selain itu alasan ditolak */
+  tolak: () => 'tamu' | 'belum-hantu' | null;
+  acara: () => { jalan: AcaraLapangan | null; nanti: AcaraLapangan | null };
+}
+
+export function pasangJalan(scene: DesaScene, desa: Desa, sebelumMulai: () => void, gerbang: Gerbang) {
   const tombol = document.getElementById('tombol-jalan')!;
   const layar = document.createElement('div');
   layar.className = 'jalan-ui';
@@ -54,6 +66,47 @@ export function pasangJalan(scene: DesaScene, desa: Desa, sebelumMulai: () => vo
         <div class="obrolan-aksi"><button class="obrolan-tutup">Tutup</button><button class="obrolan-lagi"></button></div></div>
     </dialog>`;
   document.getElementById('app')!.append(layar);
+  // Tirai gelap saat lewat gapura, dan tombol pulang yang selalu ada selama di lapangan (juga di luar mode jalan)
+  const tirai = document.createElement('div');
+  tirai.className = 'tirai-gaib';
+  const pulang = document.createElement('button');
+  pulang.className = 'tombol-pulang';
+  pulang.type = 'button';
+  pulang.hidden = true;
+  pulang.textContent = '🌀 Pulang ke desa';
+  document.getElementById('app')!.append(tirai, pulang);
+  let lewat = false;
+  const lewati = (w: 'desa' | 'lapangan') => {
+    if (lewat) return;
+    lewat = true;
+    lepas();
+    tirai.classList.add('tutup');
+    suara.sapa();
+    setTimeout(() => {
+      scene.pindahWilayah(w);
+      setTimeout(() => { tirai.classList.remove('tutup'); lewat = false; }, 120);
+    }, 420);
+  };
+  pulang.addEventListener('click', () => { lewati('desa'); pulang.blur(); });
+  scene.onWilayah(w => {
+    pulang.hidden = w !== 'lapangan';
+    document.body.classList.toggle('di-lapangan', w === 'lapangan');
+  });
+  /** Kalimat untuk gapura dan papan lapangan, dihitung saat dibuka. */
+  const kataKhusus = (id: string): string[] => {
+    if (id === 'gapura') {
+      const t = gerbang.tolak();
+      if (t === 'tamu') return ['Gapura ini cuma terbuka untuk arwah yang sudah jadi hantu.', 'Bikin Kartu Arwah dulu, kumpulkan 80 Poin Seram, lalu pilih wujud hantumu.', '(Pusarannya berputar makin cepat. Seperti tidak sabar menunggumu.)'];
+      return ['Gapura ini cuma terbuka untuk arwah yang sudah jadi hantu. Arwah Baru dan Arwah Penasaran belum boleh lewat.', 'Kumpulkan 80 Poin Seram, lalu pilih wujud hantumu di tab Kartu Arwah.', '(Pusarannya mendorongmu pelan. Belum waktunya.)'];
+    }
+    if (id === 'papanlapangan') {
+      const { jalan, nanti } = gerbang.acara();
+      if (jalan) return [`SEDANG BERLANGSUNG: ${jalan.judul}`, ...(jalan.keterangan ? [jalan.keterangan] : []), `Selesai ${tulisWaktuAcara(jalan.selesai)}. Ajak arwah lain ke sini!`];
+      if (nanti) return [`Acara berikutnya: ${nanti.judul}`, `Mulai ${tulisWaktuAcara(nanti.mulai)}.`, ...(nanti.keterangan ? [nanti.keterangan] : [])];
+      return ['Lapangan Gentayangan. Belum ada acara.', 'Kalau sepi begini, katanya ada yang suka duduk di panggung sendirian.', 'Punya usul acara? Komen di Instagram @desa_angker.ku, nanti Mbah Kunci yang urus.', '(Ada jejak kaki melingkar di tengah lapangan. Bukan punyamu.)'];
+    }
+    return [];
+  };
 
   const kotak = layar.querySelector<HTMLElement>('#sapaan')!;
   const judul = kotak.querySelector('strong')!, isi = kotak.querySelector('p')!, aksi = kotak.querySelector('button')!;
@@ -74,6 +127,12 @@ export function pasangJalan(scene: DesaScene, desa: Desa, sebelumMulai: () => vo
       isi.textContent = '';
       aksi.textContent = t.tombol;
       aksi.hidden = false;
+      if (id === 'gapura') {
+        const boleh = !gerbang.tolak();
+        aksi.textContent = boleh ? 'Masuk' : 'Lihat';
+        isi.textContent = boleh ? 'Menuju Lapangan Gentayangan' : 'Khusus arwah yang sudah jadi hantu';
+      } else if (id === 'gapurapulang') isi.textContent = 'Kembali ke Desa Angker';
+      else if (id === 'papanlapangan') isi.textContent = gerbang.acara().jalan ? 'Sedang ada acara!' : '';
     } else {
       const s = desa.spots.find(x => x.id === id)!;
       judul.textContent = s.nama;
@@ -88,6 +147,8 @@ export function pasangJalan(scene: DesaScene, desa: Desa, sebelumMulai: () => vo
       if (scene.takuti()) suara.takut();
       return;
     }
+    if (dekat === 'gapura' && !gerbang.tolak()) return lewati('lapangan');
+    if (dekat === 'gapurapulang') return lewati('desa');
     lawan = dekat;
     lepas();
     popNama.textContent = t.nama;
@@ -99,14 +160,14 @@ export function pasangJalan(scene: DesaScene, desa: Desa, sebelumMulai: () => vo
     popLagi.focus();
     const id = lawan;
     setTimeout(() => { // gambar pertama butuh waktu, jadi popup tampil lebih dulu
-      const foto = fotoTempat(id, ['malam', 'dini'].includes(faseDari(jamWib()).id));
+      const foto = ['gapura', 'papanlapangan'].includes(id) ? null : fotoTempat(id, ['malam', 'dini'].includes(faseDari(jamWib()).id));
       if (id !== lawan) return;
       popFoto.hidden = !foto;
       if (foto) popFoto.src = foto;
     }, 60);
   };
   const bicara = () => {
-    const k = TOKOH[lawan].kata();
+    const k = TOKOH[lawan].kata().length ? TOKOH[lawan].kata() : kataKhusus(lawan);
     giliran[lawan] = ((giliran[lawan] ?? -1) + 1) % k.length;
     popKata.textContent = k[giliran[lawan]];
     suara.sapa();

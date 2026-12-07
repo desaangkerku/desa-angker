@@ -5,6 +5,10 @@ import type { Spot, SpotTipe } from './types';
 import { type HantuId } from './hantu';
 import type { Penghuni } from './penghuni';
 import { bahanBiasa, bahanTerang, ringan } from './ringan';
+import { buatGapura, buatLapangan, GAPURA_DESA, LUAS_LAPANGAN, PUSAT_LAPANGAN, type AcaraLapangan } from './lapangan';
+
+/** desa = peta utama; lapangan = Lapangan Gentayangan (wilayah acara, lewat Gapura Gaib) */
+export type Wilayah = 'desa' | 'lapangan';
 import { buatAlam, DANAU, KUBURAN, RAMBU, terpakai } from './alam';
 import { buatArwah, samaranArwah } from './arwah';
 import { tulisan } from './papan';
@@ -17,7 +21,7 @@ import { suasana } from './langit';
 import { buatSamaran, samaranOcong, type Samaran } from './samaran';
 import { pasangTakut } from './takut';
 import { faseDari } from './waktu';
-import { buatHantu, buatMbahKunci, buatOcong, buatPakBono, type ModelBono, type ModelHantu } from './hantu3d';
+import { buatHantu, buatMbahKunci, buatOcong, buatPakBono, GAYA_JALAN, type ModelBono, type ModelHantu, type Sendi } from './hantu3d';
 
 const COL = {
   sky: 0x0b1620,
@@ -46,11 +50,22 @@ export interface DesaScene {
   /** jam WIB desimal: mengatur langit, cahaya, dan siapa yang muncul */
   setWaktu: (jam: number) => void;
   posisi: () => { x: number; z: number };
+  /** posisi untuk dikirim ke arwah lain: di lapangan, relatif ke pusat lapangan dan r = 1 */
+  posisiDaring: () => { x: number; z: number; r: 0 | 1 };
+  /** wilayah tempat arwah pengunjung berada */
+  wilayah: () => Wilayah;
+  /** pindah lewat gapura (pemanggil yang memastikan boleh masuk) */
+  pindahWilayah: (w: Wilayah) => void;
+  /** dipanggil tiap pindah wilayah */
+  onWilayah: (cb: (w: Wilayah) => void) => void;
+  /** acara di Lapangan Gentayangan: yang sedang berlangsung dan yang berikutnya */
+  setAcaraLapangan: (a: { jalan: AcaraLapangan | null; nanti: AcaraLapangan | null }) => void;
   /** penghuni lain: yang online di posisi aslinya, yang offline berjalan sendiri */
   setLain: (daftar: Penghuni[]) => void;
   /** arwah diketuk: penghuni, atau null untuk arwah milik pengunjung sendiri */
   onPilih: (cb: (p: Penghuni | null) => void) => void;
-  gerakLain: (id: string, x: number, z: number) => void;
+  /** r = 1: posisi relatif di Lapangan Gentayangan */
+  gerakLain: (id: string, x: number, z: number, r?: 0 | 1) => void;
   /** mode jalan: kamera mengikuti arwah pengunjung */
   setJalan: (aktif: boolean) => void;
   /** menakuti Pak Bono; false bila ia tidak ada atau masih ketakutan */
@@ -265,6 +280,34 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   rintangan.push(...pinggiran.rintangan);
   pinggiran.tinggi.forEach(bisaPudar);
 
+  // Gapura Gaib di seberang jalan lama: pintu ke Lapangan Gentayangan (lapangannya jauh dari desa, di luar jarak pandang)
+  const hadapGapura = Math.atan2(1.5 - GAPURA_DESA.x, 5 - GAPURA_DESA.z); // menghadap tengah desa
+  const gapuraDesa = buatGapura(0x9b6bff, GAPURA_DESA.x, GAPURA_DESA.z, hadapGapura);
+  scene.add(gapuraDesa.group);
+  rintangan.push(...gapuraDesa.rintangan);
+  const labelGapura = document.createElement('div');
+  labelGapura.className = 'label-gapura';
+  const tagGapura = new CSS2DObject(labelGapura);
+  tagGapura.position.set(0, 6, 0);
+  gapuraDesa.group.add(tagGapura);
+  const tulisLabelGapura = (acaraJalan: AcaraLapangan | null) => {
+    labelGapura.textContent = '';
+    const b = document.createElement('b'), i = document.createElement('span');
+    b.textContent = '🌀 Gapura Gaib';
+    i.textContent = acaraJalan ? `Lagi ada acara: ${acaraJalan.judul}` : 'ke Lapangan Gentayangan';
+    labelGapura.classList.toggle('ramai', !!acaraJalan);
+    labelGapura.append(b, i);
+  };
+  tulisLabelGapura(null);
+  const lapangan = buatLapangan();
+  lapangan.group.visible = false; // hanya digambar saat arwah ada di sana (lampunya juga, supaya desa tetap ringan)
+  scene.add(lapangan.group);
+  let wilayahKini: Wilayah = 'desa';
+  const wilayahCb: ((w: Wilayah) => void)[] = [];
+  /** posisi kiriman arwah lain → posisi di dunia */
+  const keDunia = (x: number, z: number, r?: 0 | 1) => (r === 1 ? { x: PUSAT_LAPANGAN.x + x, z: PUSAT_LAPANGAN.z + z } : { x, z });
+  const wilayahDi = (x: number) => (x > PUSAT_LAPANGAN.x / 2 ? 'lapangan' : 'desa');
+
   // Spots from data
   const labelEls = new Map<string, HTMLElement>();
   const spotPos = new Map<string, THREE.Vector3>();
@@ -379,6 +422,10 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   interface Lain {
     data: Penghuni; g: THREE.Group; tubuh: THREE.Group; tujuan: THREE.Vector3; fase: number; el: HTMLElement;
     rute: Rute | null;
+    /** gerak jalan natural: 0 diam .. 1 berjalan (dihaluskan) */
+    laju?: number;
+    /** model utuh (satu-dua mesh) untuk yang jauh, model bersendi untuk yang dekat */
+    utuh?: THREE.Group; pecah?: THREE.Group | null; sendi?: Sendi; dasarY?: number;
   }
   const lain = new Map<string, Lain>();
   const titikSpot = spots.map(s => ({ x: s.x, z: s.z, r: 1.5 }));
@@ -392,7 +439,31 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     o.g.clear();
     o.tubuh = new THREE.Group();
     const r = ringan(o.data.wujud ?? (o.data.level === 2 ? 'arwah2' : 'arwah1'), !!siang);
-    for (const [geo, bahan] of [[r.biasa, bahanBiasa], [r.terang, bahanTerang]] as const) if (geo) o.tubuh.add(new THREE.Mesh(geo, bahan)); // arwah tidak punya bayangan
+    const isi = (induk: THREE.Group, p: { biasa: THREE.BufferGeometry | null; terang: THREE.BufferGeometry | null }) => {
+      for (const [geo, bahan] of [[p.biasa, bahanBiasa], [p.terang, bahanTerang]] as const) if (geo) induk.add(new THREE.Mesh(geo, bahan)); // arwah tidak punya bayangan
+    };
+    o.utuh = new THREE.Group();
+    isi(o.utuh, r);
+    o.tubuh.add(o.utuh);
+    o.sendi = {};
+    o.pecah = null;
+    o.dasarY = r.dasarY;
+    if (r.badan && r.sendi) { // kaki/tangan terpisah supaya bisa melangkah; hanya dipakai arwah yang dekat (lihat urutkanLain)
+      const pecah = new THREE.Group();
+      isi(pecah, r.badan);
+      for (const j of r.sendi) {
+        const luar = new THREE.Group(), dalam = new THREE.Group();
+        luar.position.copy(j.pos);
+        luar.quaternion.copy(j.arah);
+        isi(dalam, j);
+        luar.add(dalam);
+        pecah.add(luar);
+        o.sendi[j.nama] = dalam;
+      }
+      pecah.visible = false;
+      o.tubuh.add(pecah);
+      o.pecah = pecah;
+    }
     o.el = document.createElement('div');
     isiLabelLain(o);
     const tag = new CSS2DObject(o.el);
@@ -416,6 +487,12 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     const jauh = camera.position.distanceTo(controls.target) > 50; // zoomed out: fewer names, so they do not pile up
     let gelembung = 0;
     semua.forEach((o, i) => {
+      // hanya 12 arwah terdekat yang kaki-tangannya digerakkan; sisanya model satu potong (hemat HP)
+      if (o.pecah && o.utuh) {
+        const dekat = i < 12 && !jauh;
+        o.pecah.visible = dekat;
+        o.utuh.visible = !dekat;
+      }
       o.el.classList.toggle('jauh', i >= (jauh ? 8 : 16));
       o.el.classList.toggle('bisu', !o.data.status || ++gelembung > (jauh ? 3 : 6));
     });
@@ -435,13 +512,18 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     o.tujuan.x += gx;
     o.tujuan.z += gz;
   }
+  const semu = new THREE.Object3D(); // badan bayangan untuk menghitung gerak jalan arwah lain
   function animasiLain(t: number, dt: number) {
     const kini = Date.now() / 1000;
     for (const o of lain.values()) {
       // Siang hari arwah offline sedang menyamar, jadi diam di tempat yang sama untuk semua orang (titik rute di awal blok 6 jam).
       const melangkah = !!o.rute && posisiRute(o.rute, siang ? Math.floor(kini / 21600) * 21600 : kini, o.tujuan) && !siang;
       if (o.rute) jagaJarak(o);
-      const p = o.g.position, dx = o.tujuan.x - p.x, dz = o.tujuan.z - p.z, d = Math.hypot(dx, dz);
+      const p = o.g.position;
+      if (Math.hypot(o.tujuan.x - p.x, o.tujuan.z - p.z) > 80) p.copy(o.tujuan); // lewat gapura: langsung pindah, bukan berjalan jauh
+      o.g.visible = wilayahDi(o.tujuan.x) === wilayahKini; // yang di wilayah lain tidak digambar
+      if (!o.g.visible) continue;
+      const dx = o.tujuan.x - p.x, dz = o.tujuan.z - p.z, d = Math.hypot(dx, dz);
       const jalan = d > 0.05 || melangkah;
       if (d > 0.001) {
         const v = Math.min(d, Math.max(4.6, d * 1.5) * dt);
@@ -451,8 +533,23 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
         if (jalan) o.g.rotation.y += Math.atan2(Math.sin(arah - r), Math.cos(arah - r)) * Math.min(1, dt * (o.rute ? 4 : 8));
       }
       const diam = siang; // disguises hold still
-      o.tubuh.position.y = jalan ? Math.abs(Math.sin(t * (o.rute ? 4 : 8) + o.fase)) * 0.2 : diam ? 0 : (Math.sin(t * 1.8 + o.fase) + 1) * 0.05;
-      o.tubuh.rotation.z = diam && !jalan ? 0 : Math.sin(t * 1.4 + o.fase) * 0.04;
+      if (siang) { // samaran siang: tetap memantul seperti dulu
+        o.tubuh.position.y = jalan ? Math.abs(Math.sin(t * (o.rute ? 4 : 8) + o.fase)) * 0.2 : diam ? 0 : (Math.sin(t * 1.8 + o.fase) + 1) * 0.05;
+        o.tubuh.rotation.z = diam && !jalan ? 0 : Math.sin(t * 1.4 + o.fase) * 0.04;
+        continue;
+      }
+      // Malam: gerak jalan natural sesuai wujud (pocong melompat, tuyul melangkah kecil, genderuwo berat, dst.)
+      o.laju = (o.laju ?? 0) + ((jalan ? (o.rute ? 0.75 : 1) : 0) - (o.laju ?? 0)) * Math.min(1, dt * 6);
+      const dasar = o.dasarY ?? 0;
+      semu.position.set(0, dasar + (Math.sin(t * 1.8 + o.fase) + 1) * 0.05, 0);
+      semu.rotation.set(0, 0, Math.sin(t * 1.4 + o.fase) * 0.04);
+      semu.scale.setScalar(1);
+      const sendi = o.sendi ?? {};
+      for (const j of Object.values(sendi)) j!.rotation.x = 0;
+      if (o.laju > 0.01) GAYA_JALAN[o.data.wujud ?? 'arwah'](t + o.fase, o.laju, semu, o.pecah?.visible ? sendi : {});
+      o.tubuh.position.y = semu.position.y - dasar;
+      o.tubuh.rotation.copy(semu.rotation);
+      o.tubuh.scale.copy(semu.scale);
     }
   }
 
@@ -505,6 +602,9 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     { id: 'spanduktahun', pos: () => new THREE.Vector3(SPANDUK_TAHUN.x, 0, SPANDUK_TAHUN.z), r: 3, ada: () => acara.tahunBaru !== null },
     { id: 'jalanraya', pos: () => titikRambu, r: 2.8, ada: () => true },
     ...spots.map(s => ({ id: s.id, pos: () => spotPos.get(s.id)!, r: s.tipe === 'rumah' ? 4.2 : 3, ada: () => true })),
+    { id: 'gapura', pos: () => new THREE.Vector3(GAPURA_DESA.x, 0, GAPURA_DESA.z), r: 3.4, ada: () => wilayahKini === 'desa' },
+    { id: 'gapurapulang', pos: () => new THREE.Vector3(lapangan.gapuraPulang.x, 0, lapangan.gapuraPulang.z), r: 3.4, ada: () => wilayahKini === 'lapangan' },
+    { id: 'papanlapangan', pos: () => new THREE.Vector3(lapangan.papan.x, 0, lapangan.papan.z), r: 2.6, ada: () => wilayahKini === 'lapangan' },
   ];
 
   function langkah(dt: number) {
@@ -519,13 +619,19 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       p.z += Math.cos(arah) * v;
       const beda = Math.atan2(Math.sin(arah - arwahGroup.rotation.y), Math.cos(arah - arwahGroup.rotation.y));
       arwahGroup.rotation.y += beda * Math.min(1, dt * 10);
-      for (const o of [...rintangan, ...rintanganAcara, { x: mbah.group.position.x, z: mbah.group.position.z, r: 1.2 }]) {
+      const halangan = wilayahKini === 'lapangan' ? lapangan.rintangan : [...rintangan, ...rintanganAcara, { x: mbah.group.position.x, z: mbah.group.position.z, r: 1.2 }];
+      for (const o of halangan) {
         const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + 0.4;
         if (d < min && d > 0.001) { p.x = o.x + (dx / d) * min; p.z = o.z + (dz / d) * min; }
       }
       const batas = Math.hypot(p.x, p.z);
-      if (batas > LUAS) { p.x *= LUAS / batas; p.z *= LUAS / batas; }
+      if (wilayahKini === 'lapangan') {
+        const dx = p.x - PUSAT_LAPANGAN.x, dz = p.z - PUSAT_LAPANGAN.z, jauh = Math.hypot(dx, dz);
+        if (jauh > LUAS_LAPANGAN) { p.x = PUSAT_LAPANGAN.x + (dx * LUAS_LAPANGAN) / jauh; p.z = PUSAT_LAPANGAN.z + (dz * LUAS_LAPANGAN) / jauh; }
+      } else if (batas > LUAS) { p.x *= LUAS / batas; p.z *= LUAS / batas; }
     }
+    const laju = dt > 0 ? Math.hypot(p.x - lama.x, p.z - lama.z) / dt / 4.6 : 0;
+    lajuSaya += (Math.min(1.8, laju) - lajuSaya) * Math.min(1, dt * 8);
     // Carry the camera along by the same step, then ease the target onto the ghost
     camera.position.add(p.clone().sub(lama));
     controls.target.add(p.clone().sub(lama));
@@ -553,7 +659,9 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     }
     if (id !== dekatKini) { dekatKini = id; dekatCb(id); }
   }
-  let arwahModel: Pick<ModelHantu | Samaran, 'animate'> | null = null;
+  let arwahModel: { animate: (t: number, laju?: number) => void } | null = null;
+  /** laju jalan arwah sendiri (0 diam, 1 jalan, ~1,7 lari), dihaluskan */
+  let lajuSaya = 0;
   let arwahTerakhir: [string, (HantuId | null)?, (1 | 2)?, (string | null)?] | null = null;
   let siang: boolean | null = null;
   let jamKini = 20;
@@ -597,6 +705,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       b.rotation.z += berjalan ? Math.sin(t * 5.2) * 0.05 : 0;
     }
   }
+  if (import.meta.env.DEV) Object.assign(window, { __arwah: arwahGroup });
   if (import.meta.env.DEV) Object.assign(window, { __peta: () => ({ rintangan, spot: spots.map(q => ({ id: q.id, x: q.x, z: q.z, tipe: q.tipe })), luas: LUAS }) });
   if (import.meta.env.DEV) { // pemeriksaan untuk pengembang: rute tidak menembus pohon/rumah
     setTimeout(() => langkahMbah.forEach((q, i) => {
@@ -697,7 +806,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
         if (bonoLabel.textContent !== ucapan) bonoLabel.textContent = ucapan;
       }
     }
-    arwahModel?.animate(t);
+    if (!jalanAktif) lajuSaya += (0 - lajuSaya) * Math.min(1, dt * 8);
+    arwahModel?.animate(t, lajuSaya);
     hewan.animate(t);
     pedagang.sembunyikan(dikendali);
     pedagang.animate(t);
@@ -719,13 +829,17 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       if (camera.position.distanceTo(kameraTuju.pos) < 0.05) kameraTuju = null;
     }
     for (const f of tiapGambarTambahan) f(t, dt, malamKini);
+    if (wilayahKini === 'lapangan') lapangan.animate(t, dt, malamKini);
+    else gapuraDesa.animate(t);
     if (sutradaraFn) sutradaraFn(t, dt, camera, controls.target, { ocong: ocong.position, mbah: mbah.group.position, bono: bono.group.position, jemuran: jemuran.group.position });
     // mode rekam: kamera film boleh dekat dan rendah, jadi batas jarak/sudut OrbitControls tidak dipakai
     if (sutradaraFn) camera.lookAt(controls.target);
     else controls.update();
-    const jauhTengah = Math.hypot(controls.target.x, controls.target.z);
-    if (!sutradaraFn && !jalanAktif && jauhTengah > LUAS + 4) { // keep the village within reach
-      const f = (LUAS + 4) / jauhTengah - 1, gx = controls.target.x * f, gz = controls.target.z * f;
+    const pusat = wilayahKini === 'lapangan' ? PUSAT_LAPANGAN : null, batasKamera = pusat ? LUAS_LAPANGAN + 6 : LUAS + 4;
+    const tx = controls.target.x - (pusat?.x ?? 0), tz = controls.target.z - (pusat?.z ?? 0);
+    const jauhTengah = Math.hypot(tx, tz);
+    if (!sutradaraFn && !jalanAktif && jauhTengah > batasKamera) { // keep the village (or the field) within reach
+      const f = batasKamera / jauhTengah - 1, gx = tx * f, gz = tz * f;
       controls.target.x += gx; controls.target.z += gz;
       camera.position.x += gx; camera.position.z += gz;
     }
@@ -783,6 +897,34 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       if (arwahTerakhir) this.addArwah(...arwahTerakhir);
     },
     posisi: () => ({ x: arwahGroup.position.x, z: arwahGroup.position.z }),
+    posisiDaring: () => {
+      const p = arwahGroup.position;
+      return wilayahKini === 'lapangan' ? { x: p.x - PUSAT_LAPANGAN.x, z: p.z - PUSAT_LAPANGAN.z, r: 1 } : { x: p.x, z: p.z, r: 0 };
+    },
+    wilayah: () => wilayahKini,
+    onWilayah(cb) { wilayahCb.push(cb); },
+    pindahWilayah(w) {
+      if (w === wilayahKini) return;
+      wilayahKini = w;
+      lapangan.group.visible = w === 'lapangan';
+      const tuju = w === 'lapangan' ? lapangan.datang
+        : { x: GAPURA_DESA.x + Math.sin(hadapGapura) * 3.2, z: GAPURA_DESA.z + Math.cos(hadapGapura) * 3.2, hadap: hadapGapura };
+      arwahGroup.position.set(tuju.x, 0, tuju.z);
+      arwahGroup.rotation.y = tuju.hadap;
+      // kamera di belakang arwah, sedikit dari atas
+      focusTarget = kameraTuju = null;
+      controls.target.set(tuju.x, 1.3, tuju.z);
+      camera.position.set(tuju.x - Math.sin(tuju.hadap) * 10, 11, tuju.z - Math.cos(tuju.hadap) * 10); // cukup tinggi supaya tidak terhalang gapura
+      controls.update();
+      dekatKini = null;
+      dekatCb(null);
+      terapkanMalam(suasana(jamKini).malam); // lampu lapangan ikut menyala/padam sesuai jam
+      wilayahCb.forEach(cb => cb(w));
+    },
+    setAcaraLapangan(a) {
+      lapangan.setAcara(a);
+      tulisLabelGapura(a.jalan);
+    },
     setLain(daftar) {
       const ada = new Set(daftar.map(d => d.id));
       for (const [id, o] of lain) if (!ada.has(id)) { hapusLabel(o.g); lainGroup.remove(o.g); lain.delete(id); }
@@ -791,14 +933,14 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
         if (o) {
           const lama = o.data;
           o.data = d;
-          if (d.pos && !lama.pos) { o.rute = null; o.tujuan.set(d.pos.x, 0, d.pos.z); } // newer positions arrive through gerakLain
+          if (d.pos && (!lama.pos || lama.pos.r !== d.pos.r)) { const w = keDunia(d.pos.x, d.pos.z, d.pos.r); o.rute = null; o.tujuan.set(w.x, 0, w.z); } // newer positions arrive through gerakLain
           if (!d.pos && !o.rute) o.rute = buatRute(d.id, bebas);
           if (lama.wujud !== d.wujud || lama.level !== d.level) rakitLain(o);
           else if (lama.label !== d.label || lama.status !== d.status || lama.online !== d.online) { isiLabelLain(o); urutLagi = 0; }
           continue;
         }
         const baru = { data: d, g: new THREE.Group(), tujuan: new THREE.Vector3(), fase: acakDari(d.id)() * 100, rute: d.pos ? null : buatRute(d.id, bebas) } as Lain;
-        if (d.pos) baru.tujuan.set(d.pos.x, 0, d.pos.z);
+        if (d.pos) { const w = keDunia(d.pos.x, d.pos.z, d.pos.r); baru.tujuan.set(w.x, 0, w.z); }
         else posisiRute(baru.rute!, Date.now() / 1000, baru.tujuan);
         baru.g.position.copy(baru.tujuan);
         baru.g.rotation.y = 0.55;
@@ -808,7 +950,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       }
     },
     onPilih(cb) { pilihCb = cb; },
-    gerakLain(id, x, z) { const o = lain.get(id); if (o && !o.rute) o.tujuan.set(x, 0, z); },
+    gerakLain(id, x, z, r) { const o = lain.get(id); if (o && !o.rute) { const w = keDunia(x, z, r); o.tujuan.set(w.x, 0, w.z); } },
     setJalan(aktif) {
       if (aktif === jalanAktif) return;
       jalanAktif = aktif;
@@ -844,7 +986,13 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     },
     kamera(aksi) {
       focusTarget = null;
-      if (aksi === 'pusat') { kameraTuju = { pos: beranda.pos.clone(), target: beranda.target.clone() }; return; }
+      if (aksi === 'pusat') {
+        if (wilayahKini === 'lapangan') {
+          const target = new THREE.Vector3(PUSAT_LAPANGAN.x, 0, PUSAT_LAPANGAN.z + 1);
+          kameraTuju = { pos: target.clone().add(new THREE.Vector3(0, 20, 26)), target };
+        } else kameraTuju = { pos: beranda.pos.clone(), target: beranda.target.clone() };
+        return;
+      }
       const asal = kameraTuju ?? { pos: camera.position, target: controls.target };
       const arah = asal.pos.clone().sub(asal.target);
       arah.setLength(THREE.MathUtils.clamp(arah.length() * (aksi === 'dekat' ? 0.7 : 1.4), controls.minDistance, controls.maxDistance));

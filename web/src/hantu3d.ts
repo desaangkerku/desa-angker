@@ -5,8 +5,8 @@ import type { HantuId } from './hantu';
 
 export interface ModelHantu {
   group: THREE.Group;
-  /** gerakan diam (idle); t = detik */
-  animate: (t: number) => void;
+  /** gerakan diam (idle); t = detik. laju 0 = diam, 1 = berjalan, >1 = berlari: gerak jalan dicampur sesuai laju */
+  animate: (t: number, laju?: number) => void;
   /** hanya kedipan mata (t = 0 berarti mata terpejam), untuk model yang gerak badannya diatur di tempat lain */
   kedip?: (t: number) => void;
   /** bagian yang bisa digerakkan sutradara video (rekam.ts); hanya ada di tokoh utama */
@@ -18,6 +18,82 @@ export const m = (color: number, extra: Partial<THREE.MeshStandardMaterialParame
 export const glow = (color: number, k = 1) => m(color, { emissive: color, emissiveIntensity: k });
 
 type V3 = [number, number, number];
+
+// ============ Gerak jalan natural ============
+// Dipakai model lengkap (arwah sendiri) dan versi ringan pengunjung lain (ringan.ts) supaya gerakannya sama.
+/** Sendi yang diayun saat berjalan. Grup sendi ditandai userData.sendi agar ringan.ts bisa memisahkannya. */
+export type NamaSendi = 'kaki0' | 'kaki1' | 'tangan0' | 'tangan1' | 'api';
+export type Sendi = Partial<Record<NamaSendi, THREE.Object3D>>;
+/** b = badan yang bergerak; nilainya dicampur dari gerak diam ke gerak jalan sebesar laju (0..1, lari sampai ~1,7). */
+export type GayaJalan = (t: number, laju: number, b: THREE.Object3D, s: Sendi) => void;
+const campur = (a: number, b: number, k: number) => a + (b - a) * k;
+const tandai = <T extends THREE.Object3D>(o: T, nama: NamaSendi) => { o.userData.sendi = nama; return o; };
+
+export const GAYA_JALAN: Record<HantuId | 'arwah', GayaJalan> = {
+  // Pocong: lompat-lompat maju, condong saat di udara, gepeng sedikit saat mendarat
+  pocong(t, laju, b) {
+    const k = Math.min(1, laju), f = (t * (1.7 + laju * 0.4)) % 1, udara = f < 0.62;
+    const y = udara ? Math.sin((f / 0.62) * Math.PI) * (0.34 + laju * 0.08) : 0;
+    const gepeng = udara ? 1 + Math.sin((f / 0.62) * Math.PI) * 0.05 : 1 - Math.sin(((f - 0.62) / 0.38) * Math.PI) * 0.13;
+    b.position.y = campur(b.position.y, y, k);
+    b.rotation.x = campur(b.rotation.x, udara ? 0.16 : -0.04, k);
+    const sy = campur(b.scale.y, gepeng, k), sx = 1 / Math.sqrt(sy);
+    b.scale.set(sx, sy, sx);
+  },
+  // Kuntilanak: melayang lebih tinggi, condong ke depan, rambut-gaun melambai, kedua tangan menjulur ke depan
+  kuntilanak(t, laju, b, s) {
+    const k = Math.min(1, laju);
+    b.position.y = campur(b.position.y, 0.42 + Math.sin(t * 3) * 0.07, k);
+    b.rotation.x = campur(b.rotation.x, 0.22 + laju * 0.06, k);
+    b.rotation.z = campur(b.rotation.z, Math.sin(t * 2.2) * 0.09, k);
+    [s.tangan0, s.tangan1].forEach((l, i) => { if (l) l.rotation.x = campur(l.rotation.x, -0.55 + Math.sin(t * 3 + i * 1.3) * 0.12, k); });
+  },
+  // Tuyul: langkah kecil cepat, badan memutar kiri-kanan, tangan berayun berlawanan dengan kaki
+  tuyul(t, laju, b, s) {
+    const k = Math.min(1, laju), w = t * (11 + laju * 3), ayun = Math.sin(w);
+    b.position.y = campur(b.position.y, Math.abs(Math.cos(w)) * 0.08, k);
+    b.rotation.x = campur(b.rotation.x, 0.1 + laju * 0.06, k);
+    b.rotation.y = campur(b.rotation.y, ayun * 0.14, k);
+    b.rotation.z = campur(b.rotation.z, ayun * 0.05, k);
+    if (s.kaki0) s.kaki0.rotation.x = campur(s.kaki0.rotation.x, ayun * (0.75 + laju * 0.15), k);
+    if (s.kaki1) s.kaki1.rotation.x = campur(s.kaki1.rotation.x, -ayun * (0.75 + laju * 0.15), k);
+    if (s.tangan0) s.tangan0.rotation.x = campur(s.tangan0.rotation.x, -ayun * 0.5, k);
+    if (s.tangan1) s.tangan1.rotation.x = campur(s.tangan1.rotation.x, ayun * 0.3, k);
+  },
+  // Genderuwo: langkah berat dan lambat, badan turun tiap kaki menapak, berat badan pindah kiri-kanan
+  genderuwo(t, laju, b, s) {
+    const k = Math.min(1, laju), w = t * (5 + laju * 1.5), ayun = Math.sin(w);
+    b.position.y = campur(b.position.y, -Math.abs(Math.cos(w)) * 0.07 + 0.03, k);
+    b.rotation.x = campur(b.rotation.x, 0.08 + laju * 0.05, k);
+    b.rotation.z = campur(b.rotation.z, ayun * 0.07, k);
+    b.rotation.y = campur(b.rotation.y, -ayun * 0.06, k);
+    if (s.kaki0) s.kaki0.rotation.x = campur(s.kaki0.rotation.x, ayun * 0.5, k);
+    if (s.kaki1) s.kaki1.rotation.x = campur(s.kaki1.rotation.x, -ayun * 0.5, k);
+    if (s.tangan0) s.tangan0.rotation.x = campur(s.tangan0.rotation.x, -ayun * 0.42, k);
+    if (s.tangan1) s.tangan1.rotation.x = campur(s.tangan1.rotation.x, ayun * 0.42, k);
+  },
+  // Jelangkung: boneka bertongkat satu, jalan dengan loncat-goyang kiri-kanan
+  jelangkung(t, laju, b) {
+    const k = Math.min(1, laju), w = t * (6 + laju * 1.5);
+    b.position.y = campur(b.position.y, 0.08 + Math.abs(Math.sin(w)) * 0.22, k);
+    b.rotation.z = campur(b.rotation.z, Math.sin(w) * 0.2, k);
+    b.rotation.x = campur(b.rotation.x, 0.12, k);
+    b.rotation.y = campur(b.rotation.y, Math.sin(w) * 0.12, k);
+  },
+  // Banaspati: terbang menukik ke depan, lidah api tertarik ke belakang
+  banaspati(t, laju, b, s) {
+    const k = Math.min(1, laju);
+    b.rotation.x = campur(b.rotation.x, 0.3, k);
+    b.rotation.z = campur(b.rotation.z, Math.sin(t * 2.6) * 0.08, k);
+    if (s.api) s.api.rotation.x = campur(s.api.rotation.x, -0.75 - laju * 0.1, k);
+  },
+  // Roh arwah (belum punya wujud): melayang condong ke depan, bergoyang pelan
+  arwah(t, laju, b) {
+    const k = Math.min(1, laju);
+    b.rotation.x = campur(b.rotation.x, 0.28, k);
+    b.rotation.z = campur(b.rotation.z, Math.sin(t * 2.4) * 0.07, k);
+  },
+};
 
 export function mesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material, pos: V3 = [0, 0, 0], scale: V3 = [1, 1, 1], rot: V3 = [0, 0, 0]) {
   const o = new THREE.Mesh(geo, material);
@@ -133,12 +209,14 @@ function pocong(utama = false): ModelHantu {
     mesh(ujung, bola(0.12), pola(2, 2), [0, 0, 0.03], [1, 0.9, 0.7]);
     b.add(ujung);
   }
-  return { group: g, kedip, bagian: { badan: b, kepala: k, ujung }, animate: t => {
+  return { group: g, kedip, bagian: { badan: b, kepala: k, ujung }, animate: (t, laju = 0) => {
     kedip(t);
     const f = (t * 0.9) % 1;
     b.position.y = f < 0.5 ? Math.sin(f * 2 * Math.PI) * 0.28 : 0;
     const s = f >= 0.5 ? 1 - Math.sin((f - 0.5) * 2 * Math.PI) * 0.06 : 1;
     b.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+    b.rotation.x = 0;
+    if (laju > 0.01) GAYA_JALAN.pocong(t, laju, b, {});
     k.rotation.z = Math.sin(t * 1.3) * 0.05;
     if (ujung) ujung.rotation.x = -b.position.y * 1.4;
   } };
@@ -178,15 +256,16 @@ function kuntilanak(): ModelHantu {
     lengan(l, [0, 0, 0], [s * 0.16, -0.16, 0.42], 0.105, gaun);
     mesh(l, bola(0.1), kulit, [s * 0.19, -0.18, 0.58]);
     b.add(l);
-    tangan.push(l);
+    tangan.push(tandai(l, s < 0 ? 'tangan0' : 'tangan1'));
   }
   const kedip = wajah(b, { y: 1.75, z: 0.44, jarak: 0.18, r: 0.1, iris: 0x5a2038, senyum: 0.12, warnaMulut: 0xa8456b });
   pipi(b, 0.32, 1.6, 0.38, 0.085, 0xf2a7c6);
-  return { group: g, kedip, animate: t => {
+  return { group: g, kedip, animate: (t, laju = 0) => {
     kedip(t + 1);
     b.position.y = 0.25 + Math.sin(t * 1.6) * 0.1;
-    b.rotation.z = Math.sin(t * 1.1) * 0.05;
+    b.rotation.set(0, 0, Math.sin(t * 1.1) * 0.05);
     tangan.forEach((l, i) => (l.rotation.x = Math.sin(t * 1.6 + i) * 0.15));
+    if (laju > 0.01) GAYA_JALAN.kuntilanak(t, laju, b, { tangan0: tangan[0], tangan1: tangan[1] });
   } };
 }
 
@@ -194,10 +273,15 @@ function tuyul(): ModelHantu {
   const g = new THREE.Group(), b = new THREE.Group();
   g.add(b);
   const kulit = m(0xa9cfc4, { roughness: 0.6 }), celana = m(0x3d6fa5), karung = m(0xa98255);
-  for (const s of [-1, 1]) {
-    lengan(g, [s * 0.15, 0.14, 0], [s * 0.14, 0.36, 0], 0.095, kulit);
-    mesh(g, bola(0.13), kulit, [s * 0.16, 0.09, 0.06], [0.9, 0.65, 1.35]);
-  }
+  // kaki berengsel di pinggul supaya bisa melangkah
+  const kaki = [-1, 1].map(s => {
+    const l = tandai(new THREE.Group(), s < 0 ? 'kaki0' : 'kaki1');
+    l.position.set(s * 0.15, 0.4, 0);
+    lengan(l, [0, -0.26, 0], [-s * 0.01, -0.04, 0], 0.095, kulit);
+    mesh(l, bola(0.13), kulit, [s * 0.01, -0.31, 0.06], [0.9, 0.65, 1.35]);
+    g.add(l);
+    return l;
+  });
   mesh(b, bola(0.34), kulit, [0, 0.67, 0], [1, 1.05, 0.9]);
   mesh(b, new THREE.SphereGeometry(0.365, 28, 14, 0, Math.PI * 2, Math.PI * 0.53, Math.PI * 0.47), celana, [0, 0.67, 0], [1, 1.05, 0.93]);
   mesh(b, new THREE.TorusGeometry(0.35, 0.035, 8, 28), m(0xf0d36a), [0, 0.63, 0], [1, 0.92, 1], [Math.PI / 2, 0, 0]);
@@ -209,19 +293,28 @@ function tuyul(): ModelHantu {
   const kedip = wajah(k, { y: 0.02, z: 0.54, jarak: 0.21, r: 0.14, iris: 0x24324a, senyum: 0.16 });
   mesh(k, new THREE.BoxGeometry(0.07, 0.07, 0.03), m(0xffffff), [0.05, -0.27, 0.59]);
   pipi(k, 0.4, -0.14, 0.43, 0.085, 0xe9a3a0);
-  // karung hasil nyolong + koin
-  lengan(b, [-0.28, 0.82, 0.05], [-0.52, 0.72, 0.16], 0.08, kulit);
-  mesh(b, bola(0.3), karung, [-0.7, 0.5, 0.06], [1, 1.1, 0.95]);
-  mesh(b, new THREE.ConeGeometry(0.15, 0.22, 14), karung, [-0.67, 0.87, 0.09], [1, 1, 1], [Math.PI, 0, 0]);
-  mesh(b, new THREE.TorusGeometry(0.1, 0.026, 8, 18), m(0x6b4a2b), [-0.67, 0.8, 0.09], [1, 1, 1], [Math.PI / 2, 0, 0]);
-  lengan(b, [0.28, 0.82, 0.05], [0.62, 0.86, 0.34], 0.08, kulit);
-  const koin = mesh(b, new THREE.CylinderGeometry(0.14, 0.14, 0.04, 24), m(0xffcf4d, { metalness: 0.5, roughness: 0.3, emissive: 0xffa800, emissiveIntensity: 0.35 }), [0.76, 1.0, 0.46], [1, 1, 1], [Math.PI / 2, 0, 0]);
-  return { group: g, kedip, animate: t => {
+  // karung hasil nyolong (tangan kiri) + koin (tangan kanan); tiap tangan berengsel di bahu
+  const kiri = tandai(new THREE.Group(), 'tangan0'), kanan = tandai(new THREE.Group(), 'tangan1');
+  kiri.position.set(-0.28, 0.82, 0.05);
+  kanan.position.set(0.28, 0.82, 0.05);
+  b.add(kiri, kanan);
+  lengan(kiri, [0, 0, 0], [-0.24, -0.1, 0.11], 0.08, kulit);
+  mesh(kiri, bola(0.3), karung, [-0.42, -0.32, 0.01], [1, 1.1, 0.95]);
+  mesh(kiri, new THREE.ConeGeometry(0.15, 0.22, 14), karung, [-0.39, 0.05, 0.04], [1, 1, 1], [Math.PI, 0, 0]);
+  mesh(kiri, new THREE.TorusGeometry(0.1, 0.026, 8, 18), m(0x6b4a2b), [-0.39, -0.02, 0.04], [1, 1, 1], [Math.PI / 2, 0, 0]);
+  lengan(kanan, [0, 0, 0], [0.34, 0.04, 0.29], 0.08, kulit);
+  const koin = mesh(kanan, new THREE.CylinderGeometry(0.14, 0.14, 0.04, 24), m(0xffcf4d, { metalness: 0.5, roughness: 0.3, emissive: 0xffa800, emissiveIntensity: 0.35 }), [0.48, 0.18, 0.41], [1, 1, 1], [Math.PI / 2, 0, 0]);
+  const sendi: Sendi = { kaki0: kaki[0], kaki1: kaki[1], tangan0: kiri, tangan1: kanan };
+  return { group: g, kedip, animate: (t, laju = 0) => {
     kedip(t + 2);
     b.position.y = Math.abs(Math.sin(t * 3)) * 0.05;
+    b.rotation.set(0, 0, 0);
+    kaki.forEach(l => (l.rotation.x = 0));
+    kiri.rotation.x = kanan.rotation.x = 0;
+    if (laju > 0.01) GAYA_JALAN.tuyul(t, laju, b, sendi);
     k.rotation.z = Math.sin(t * 1.5) * 0.1;
     koin.rotation.z = t * 3;
-    koin.position.y = 1.04 + Math.abs(Math.sin(t * 3)) * 0.1;
+    koin.position.y = 0.22 + Math.abs(Math.sin(t * 3)) * 0.1;
   } };
 }
 
@@ -229,10 +322,15 @@ function genderuwo(): ModelHantu {
   const g = new THREE.Group(), b = new THREE.Group();
   g.add(b);
   const bulu = m(0x5b4030, { flatShading: true }), buluMuda = m(0x8a6748, { flatShading: true }), muka = m(0xb08a67), taring = m(0xfff6de);
-  for (const s of [-1, 1]) {
-    lengan(g, [s * 0.36, 0.25, 0], [s * 0.34, 0.55, 0], 0.25, bulu);
-    mesh(g, bola(0.28), buluMuda, [s * 0.38, 0.14, 0.12], [1, 0.5, 1.25]);
-  }
+  // kaki besar berengsel di pinggul
+  const kaki = [-1, 1].map(s => {
+    const l = tandai(new THREE.Group(), s < 0 ? 'kaki0' : 'kaki1');
+    l.position.set(s * 0.36, 0.62, 0);
+    lengan(l, [0, -0.37, 0], [-s * 0.02, -0.07, 0], 0.25, bulu);
+    mesh(l, bola(0.28), buluMuda, [s * 0.02, -0.48, 0.12], [1, 0.5, 1.25]);
+    g.add(l);
+    return l;
+  });
   mesh(b, new THREE.IcosahedronGeometry(0.88, 3), bulu, [0, 1.2, 0], [1.08, 1, 0.82]);
   mesh(b, new THREE.IcosahedronGeometry(0.62, 3), buluMuda, [0, 1.06, 0.26], [0.95, 1, 0.82]);
   // bulu kusut di badan
@@ -264,14 +362,19 @@ function genderuwo(): ModelHantu {
     lengan(l, [0, 0, 0], [s * 0.3, -0.75, 0.14], 0.23, bulu);
     mesh(l, bola(0.27), buluMuda, [s * 0.34, -1.0, 0.2]);
     b.add(l);
-    tangan.push(l);
+    tangan.push(tandai(l, s < 0 ? 'tangan0' : 'tangan1'));
   }
-  return { group: g, kedip, animate: t => {
+  const sendi: Sendi = { kaki0: kaki[0], kaki1: kaki[1], tangan0: tangan[0], tangan1: tangan[1] };
+  return { group: g, kedip, animate: (t, laju = 0) => {
     kedip(t + 0.5);
     const n = Math.sin(t * 1.4);
     b.scale.set(1 + n * 0.015, 1 + n * 0.02, 1 + n * 0.015);
-    k.rotation.y = Math.sin(t * 0.7) * 0.18;
+    b.position.y = 0;
+    b.rotation.set(0, 0, 0);
+    kaki.forEach(l => (l.rotation.x = 0));
+    k.rotation.y = Math.sin(t * 0.7) * 0.18 * (1 - Math.min(1, laju) * 0.7);
     tangan.forEach((l, i) => (l.rotation.x = Math.sin(t * 1.4 + i * Math.PI) * 0.12));
+    if (laju > 0.01) GAYA_JALAN.genderuwo(t, laju, b, sendi);
   } };
 }
 
@@ -306,11 +409,14 @@ function jelangkung(): ModelHantu {
   }
   mesh(k, new THREE.TorusGeometry(0.16, 0.02, 8, 20, Math.PI), kapur, [0, -0.15, 0.465], [1, 0.65, 1], [0.15, 0, Math.PI]);
   for (const x of [-0.08, 0, 0.08]) mesh(k, new THREE.CapsuleGeometry(0.013, 0.06, 4, 6), kapur, [x, -0.245 + Math.abs(x) * 0.25, 0.465]);
-  return { group: g, animate: t => {
-    b.rotation.z = Math.sin(t * 2) * 0.09;
-    b.rotation.y = Math.sin(t * 0.9) * 0.2;
+  return { group: g, animate: (t, laju = 0) => {
+    b.rotation.set(0, Math.sin(t * 0.9) * 0.2, Math.sin(t * 2) * 0.09);
     k.rotation.z = Math.sin(t * 2 + 1) * 0.14;
     b.position.y = 0.12 + Math.sin(t * 2.4) * 0.06;
+    if (laju > 0.01) {
+      GAYA_JALAN.jelangkung(t, laju, b, {});
+      k.rotation.z -= Math.sin(t * (6 + laju * 1.5) - 0.6) * 0.18 * Math.min(1, laju); // kepala telat menyusul goyangan
+    }
   } };
 }
 
@@ -321,9 +427,11 @@ function banaspati(): ModelHantu {
   mesh(b, bola(0.6), m(0xff7a2a, { emissive: 0xff4a10, emissiveIntensity: 0.6 }));
   mesh(b, bola(0.5), m(0xffc04d, { emissive: 0xff9a20, emissiveIntensity: 0.6 }), [0, -0.06, 0.17], [1, 0.92, 0.94]);
   const lidah: { o: THREE.Mesh; f: number }[] = [];
+  const apiG = tandai(new THREE.Group(), 'api'); // semua lidah api, ditarik ke belakang saat terbang maju
+  b.add(apiG);
   const api = (x: number, y: number, z: number, r: number, h: number, warna: number, miring = 0) => {
     const geo = putar([[0, -0.1], [r * 0.85, 0.05], [r, h * 0.25], [r * 0.45, h * 0.65], [0, h]], 16);
-    lidah.push({ o: mesh(b, geo, glow(warna, 0.65), [x, y, z], [1, 1, 1], [0, 0, miring]), f: lidah.length * 1.7 });
+    lidah.push({ o: mesh(apiG, geo, glow(warna, 0.65), [x, y, z], [1, 1, 1], [0, 0, miring]), f: lidah.length * 1.7 });
   };
   api(0, 0.35, -0.05, 0.34, 1.1, 0xff5a1c);
   api(0, 0.42, 0.14, 0.2, 0.7, 0xffb03a);
@@ -338,10 +446,14 @@ function banaspati(): ModelHantu {
   const cahaya = new THREE.PointLight(0xff8a3a, 5, 6);
   cahaya.position.set(0, 1.2, 0.9);
   g.add(cahaya);
-  return { group: g, kedip, animate: t => {
+  return { group: g, kedip, animate: (t, laju = 0) => {
     kedip(t + 3);
     b.position.y = 1.15 + Math.sin(t * 2) * 0.1;
-    lidah.forEach(({ o, f }) => o.scale.set(1, 1 + Math.sin(t * 6 + f) * 0.14, 1));
+    b.rotation.set(0, 0, 0);
+    apiG.rotation.x = 0;
+    if (laju > 0.01) GAYA_JALAN.banaspati(t, laju, b, { api: apiG });
+    const nyala = 1 + Math.min(1, laju) * 0.25; // api lebih panjang saat melesat
+    lidah.forEach(({ o, f }) => o.scale.set(1, nyala + Math.sin(t * 6 + f) * 0.14, 1));
     percik.forEach((p, i) => {
       const f = (t * 0.5 + i / 7) % 1, a = i * 2.4 + t * 0.6;
       p.position.set(Math.cos(a) * (0.85 - f * 0.3), 0.6 + f * 2, Math.sin(a) * (0.85 - f * 0.3));
