@@ -15,7 +15,7 @@ import { HANTU, type HantuId } from './hantu';
 import { svgGambar, LABEL_DALAM, GAMBAR_BERGETAR } from './rekam-gambar';
 import { acaraKini } from './acara';
 import { BULUH, DANAU } from './alam';
-import { buatPanggung, LOKASI, type Lokasi, type Pemain, type Siapa } from './panggung';
+import { buatPanggung, LOKASI, type KeramatAdegan, type Lokasi, type Pemain, type Siapa } from './panggung';
 import { EfekLayar, LayarHP, DeretHantu, lengkapiEfek, pasangSampul, type Transisi, type Efek, type Zoom, type Layar } from './rekam-efek';
 
 export interface Adegan {
@@ -56,6 +56,8 @@ export interface Adegan {
   layar?: { halaman: Layar };
   /** kartu jenis hantu yang bisa dipilih saat poin cukup */
   deret?: 'hantu';
+  /** batu keramat di kavling Blok Rawa (siang): jadi = jumlah di akhir adegan (yang baru muncul satu per satu), girang = batu melonjak-lonjak */
+  keramat?: KeramatAdegan;
 }
 
 /**
@@ -73,6 +75,8 @@ export interface Rencana {
   jam: number;
   /** jumlah arwah warga (tanpa nama asli) yang berkeliaran */
   warga?: number;
+  /** batu keramat yang sudah berdiri di kavling sejak awal video (siang) */
+  keramat?: number;
   adegan: Adegan[];
   caption?: string;
   /** sampul (thumbnail): judul besar 2 sampai 4 kata, emoji, dan adegan yang dipotret (bawaan: adegan hook) */
@@ -425,7 +429,8 @@ function mulai(r: Rencana): number {
   const beradegan = r.adegan.some(a => a.pemain?.length);
   const pemeran = scene.pemeran();
   if (DEBUG) Object.assign(window, { pemeran, kameraDbg: () => ({ pos: cam.pos.clone(), lihat: cam.lihat.clone() }) });
-  const panggung = beradegan ? buatPanggung(pemeran) : null;
+  const panggung = beradegan ? buatPanggung(pemeran, scene.rintangan()) : null;
+  if (panggung && r.keramat) panggung.mulaiBatu(r.keramat);
   pemeran.kendali(beradegan);
   const awal: number[] = [];
   let total = 0;
@@ -585,7 +590,7 @@ function mulai(r: Rencana): number {
       if (a.gambar) sisiStiker = a.gambar.posisi === 'kiri' ? -1 : a.gambar.posisi === 'kanan' ? 1 : -sisiStiker;
       if (panggung) {
         if (a.lokasi) lokasi = a.lokasi;
-        panggung.adegan(lokasi, a.gaya === 'akhir' ? [] : a.pemain ?? [], null, siang);
+        panggung.adegan(lokasi, a.gaya === 'akhir' ? [] : a.pemain ?? [], null, siang, a.keramat);
         if (b) {
           // sudut dasar: dari depan panggung, condong ke arah hadap tokoh yang dibidik
           const L = LOKASI_TABEL[lokasi];
@@ -626,7 +631,7 @@ function mulai(r: Rencana): number {
           }
           // tokoh menghadap kamera (sedikit menyerong ke lawan bicara)
           const posAwal = posisiKamera(b, 0, titikBidik(a, b, bidikTitik), cam.depan, jarakKali, new THREE.Vector3());
-          panggung.adegan(lokasi, a.gaya === 'akhir' ? [] : a.pemain ?? [], posAwal, siang);
+          panggung.adegan(lokasi, a.gaya === 'akhir' ? [] : a.pemain ?? [], posAwal, siang, a.keramat);
         }
       }
       cam.geser = a.gambar && beradegan ? -sisiStiker : 0;

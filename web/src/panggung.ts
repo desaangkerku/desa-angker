@@ -7,6 +7,8 @@ import type { Pemeran } from './scene';
 import { bola, m, mesh } from './hantu3d';
 import { buatArwahTukang, buatKentongan, buatRumahGhaib, buatTandaKeramat, type ArwahTukang } from './tukang';
 import { buatKapak, buatPohonTebang } from './proyek';
+import { hitungKavling } from './kavling';
+import { BATU_MAKS, saatBatu } from './rekam-pilihan';
 
 /** tukang = rombongan arwah tukang dari desa sebelah (mandor arwah + 2 pekerja), hanya muncul malam hari */
 export type Siapa = 'mbah' | 'ocong' | 'bono' | 'tukang';
@@ -36,6 +38,7 @@ export const AKSI = {
   lompat: 'melompat-lompat girang',
   nyamar: 'menyamar jadi guling di jemuran, sesekali membuka mata (Ocong)',
   menakuti: 'meloncat dari persembunyian mengagetkan, "BAA!" (Ocong)',
+  merinding: 'merinding: bulu kuduk berdiri (helm terangkat-angkat), memeluk diri sendiri, menengok kiri-kanan ke arah batu keramat (Pak Bono)',
   panggil: 'memukul kentongan tiga kali memanggil arwah tukang (Mbah Kunci, malam)',
   tebang: 'menebang pohon dengan kapak: TOK... TOK... lalu pohonnya tumbang BRUKK (Pak Bono, di lokasi proyek; kalau pohonnya sudah tumbang, ia memotong-motong batangnya jadi tumpukan kayu)',
   bangun: 'membangun rumah ghaib super cepat seperti timelapse: papan beterbangan, rumah bercahaya muncul satu per satu (arwah tukang, malam)',
@@ -107,7 +110,10 @@ function buatMulut(kepala: THREE.Object3D, y: number, z: number, r: number) {
   return o;
 }
 
-export function buatPanggung(p: Pemeran) {
+/** Batu keramat per adegan: jadi = jumlah batu di akhir adegan (yang baru muncul satu per satu), girang = semua batu melonjak-lonjak. */
+export interface KeramatAdegan { jadi?: number; girang?: boolean }
+
+export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: number; r: number }[]; spot: { x: number; z: number }[] }) {
   const mb = p.mbah.bagian!, oc = p.ocong.bagian!, bb = p.bono.bagian;
   const awal = () => ({ aksi: 'diam' as Aksi, dari: new THREE.Vector3(), ke: new THREE.Vector3(), hadap: 0, lihat: null, tampil: false });
   // Rombongan arwah tukang: mandor di depan, dua pekerja bercaping di belakang kiri-kanan
@@ -133,6 +139,23 @@ export function buatPanggung(p: Pemeran) {
     return { ...r, tanda };
   });
   let rumahAwal = 0, rumahTarget = 0, pemainLalu: Pemain[] | null = null;
+  // Batu keramat siang hari di kavling Blok Rawa (No. 1-6 = rumah yang dibangun di video Day 2, sisanya warga baru).
+  // Terpisah dari tanda keramat rumah di atas, supaya bisa "tiba-tiba bertambah banyak".
+  // hanya kavling di belakang panggung kavling (dari arah kamera), supaya batu tidak tumbuh di depan tokoh atau kamera
+  const letakBatu = (peta ? hitungKavling(peta.rintangan, peta.spot).rawa : KAVLING.map(([x, z]) => ({ x, z, hadap: Math.PI / 2 })))
+    .filter(k => k.x < LOKASI.kavling.pusat[0] - 2.2).slice(0, BATU_MAKS);
+  const batu = letakBatu.map((k, i) => {
+    const o = buatTandaKeramat();
+    o.position.set(k.x, 0, k.z);
+    o.rotation.y = Math.PI / 2 + ((i * 7) % 5 - 2) * 0.15;
+    o.scale.setScalar(0.95 + ((i * 13) % 7) * 0.04);
+    o.visible = false;
+    p.tambah(o);
+    return { o, s: o.scale.x, r: o.rotation.y };
+  });
+  let batuAwal = 0, batuTarget = 0, batuGirang = false, keramatLalu: KeramatAdegan | undefined;
+  /** pusat kumpulan batu (dilihat Pak Bono saat merinding) */
+  const pusatBatu = new THREE.Vector3(-23.5, 0.6, -5.2);
   // Papan kayu yang beterbangan saat membangun
   const papan = Array.from({ length: 7 }, () => {
     const o = mesh(new THREE.Group(), new THREE.BoxGeometry(0.9, 0.07, 0.2), m(0xc9a06a, { emissive: 0x2a6a50, emissiveIntensity: 0.5 }));
@@ -220,7 +243,7 @@ export function buatPanggung(p: Pemeran) {
   }
 
   /** Atur panggung untuk adegan baru. */
-  function adegan(tempat: Lokasi, pemain: Pemain[], kameraDari: THREE.Vector3 | null, waktuSiang: boolean) {
+  function adegan(tempat: Lokasi, pemain: Pemain[], kameraDari: THREE.Vector3 | null, waktuSiang: boolean, keramat?: KeramatAdegan) {
     lokasi = LOKASI[tempat] ? tempat : 'tengah';
     siang = waktuSiang;
     const L = LOKASI[lokasi];
@@ -236,6 +259,12 @@ export function buatPanggung(p: Pemeran) {
     for (const a of Object.values(aktor)) a.tampil = false;
     // Rumah ghaib: yang sudah jadi di adegan sebelumnya tetap berdiri; adegan "bangun" menambah beberapa rumah
     // (adegan yang sama bisa diatur dua kali: sekali untuk memilih kamera, sekali lagi setelah kamera dipilih)
+    if (pemain !== pemainLalu || keramat !== keramatLalu) {
+      keramatLalu = keramat;
+      batuAwal = batuTarget;
+      if (keramat?.jadi !== undefined) batuTarget = THREE.MathUtils.clamp(Math.round(keramat.jadi), 0, batu.length);
+      batuGirang = !!keramat?.girang;
+    }
     if (pemain !== pemainLalu) {
       pemainLalu = pemain;
       rumahAwal = rumahTarget;
@@ -302,6 +331,7 @@ export function buatPanggung(p: Pemeran) {
     for (const o of papan) o.visible = false;
     for (const o of gelombang) o.visible = false;
     aturRumah(rumahTarget, 0);
+    aturBatu(0, 1, 0);
     kapak.visible = menebang;
     pohon.atur({ getar: 0, jatuh: tebangLalu ? 1 : 0, kayu: tebangLalu && !menebang, t: 0 });
     pohon.takik(0); pohon.serpih(0); pohon.debu(0);
@@ -315,6 +345,31 @@ export function buatPanggung(p: Pemeran) {
       const q = THREE.MathUtils.clamp(jadi - i, 0, 1);
       if (siang) { r.bangun(0, t); r.tanda.visible = q >= 1; }
       else { r.bangun(q, t); r.tanda.visible = false; }
+    });
+  }
+
+  /** Batu keramat (hanya siang): yang lama tetap berdiri, yang baru muncul satu per satu dengan pantulan; girang = melonjak-lonjak. */
+  function aturBatu(lokal: number, lama: number, t: number) {
+    const baru = Math.max(0, batuTarget - batuAwal);
+    batu.forEach((b, i) => {
+      if (!siang || i >= Math.max(batuAwal, batuTarget)) { b.o.visible = false; return; }
+      let q = 1;
+      if (i >= batuAwal) { // muncul: tumbuh dari tanah dengan pantulan (sedikit melar lalu mantap)
+        const d = batas((lokal - saatBatu(i - batuAwal, baru, lama)) / 0.34), c = 1.9;
+        q = d <= 0 ? 0 : 1 + (c + 1) * Math.pow(d - 1, 3) + c * Math.pow(d - 1, 2);
+      }
+      b.o.visible = q > 0.01;
+      if (!b.o.visible) return;
+      const lebar = q < 1 ? 0.75 + 0.25 * q : 1 / Math.sqrt(q);
+      b.o.scale.set(b.s * lebar, b.s * q, b.s * lebar);
+      b.o.position.y = 0;
+      b.o.rotation.set(0, b.r, 0);
+      if (batuGirang) { // arwah di dalamnya tertawa: batu melonjak dan bergoyang tak beraturan
+        const f = t * (8 + (i % 5)) + i * 1.7;
+        b.o.position.y = Math.abs(Math.sin(f)) * (0.22 + (i % 3) * 0.06);
+        b.o.rotation.z = Math.sin(f * 0.9) * 0.22;
+        b.o.rotation.x = Math.cos(f * 0.7) * 0.12;
+      }
     });
   }
 
@@ -342,6 +397,7 @@ export function buatPanggung(p: Pemeran) {
     // rumah naik satu per satu selama adegan "bangun" (dipercepat seperti timelapse)
     const jadi = membangun ? rumahAwal + (rumahTarget - rumahAwal) * batas((lokal - 0.3) / Math.max(1, lama - 0.8)) : rumahTarget;
     aturRumah(jadi, t);
+    aturBatu(lokal, lama, t);
     if (aktor.tukang.tampil) gerakPekerja(t, lokal, lama, jadi, membangun);
     for (const o of papan) o.visible = false;
     if (membangun) terbangkanPapan(t, jadi);
@@ -559,6 +615,24 @@ export function buatPanggung(p: Pemeran) {
         mulut = 1;
         break;
       }
+      case 'merinding': { // bulu kuduk berdiri: helm terangkat-angkat, memeluk diri, menengok ke batu-batu
+        const nengok = Math.sin(t * 2.6) > 0 ? 1 : -1;
+        lihatKe(pusatBatu, 0.55);
+        kp.rotation.y += nengok * 0.35 * halus(Math.abs(Math.sin(t * 2.6)) * 3);
+        b.position.x = Math.sin(t * 64) * 0.03;
+        b.scale.y *= 0.96; // bahu naik, leher masuk
+        kp.position.y -= 0.05;
+        kp.rotation.z = Math.sin(t * 47) * 0.05;
+        if (a.siapa === 'bono') {
+          if (a.kiri) a.kiri.rotation.set(-1.25 + Math.sin(t * 30) * 0.06, 0.9, -0.5); // memeluk diri sendiri, menggosok lengan
+          if (a.kanan) a.kanan.rotation.set(-1.25 - Math.sin(t * 30) * 0.06, -0.9, 0.5);
+          if (a.helm) a.helm.position.y += 0.12 + Math.abs(Math.sin(t * 9)) * 0.16; // rambut berdiri mendorong helm
+        } else lengan(0.5, 0.5, 1);
+        a.kaki?.forEach((l, i) => (l.rotation.z = (i ? -1 : 1) * 0.12)); // lutut merapat
+        a.kaget?.(true);
+        mulut = 0.25 + Math.abs(Math.sin(t * 34)) * 0.15;
+        break;
+      }
       case 'gemetar':
         lihatKe(a.lihat ?? kamera, 0.8);
         b.position.x = Math.sin(t * 70) * 0.04;
@@ -755,6 +829,8 @@ export function buatPanggung(p: Pemeran) {
   };
   /** Properti video yang bisa menutupi kamera: pohon proyek selama masih tegak. */
   const penghalang = () => tebangLalu ? [] : [{ x: pohon.group.position.x, z: pohon.group.position.z, r: 1.1, tinggi: 3.6 }];
-  return { adegan, gerak, kepala, tampil, lintasan, wajah, penghalang, aktor: (s: Siapa) => aktor[s] };
+  /** batu keramat yang sudah berdiri sejak awal video */
+  const mulaiBatu = (n: number) => { batuAwal = batuTarget = THREE.MathUtils.clamp(Math.round(n), 0, batu.length); };
+  return { adegan, gerak, kepala, tampil, lintasan, wajah, penghalang, mulaiBatu, aktor: (s: Siapa) => aktor[s] };
 }
 export type Panggung = ReturnType<typeof buatPanggung>;

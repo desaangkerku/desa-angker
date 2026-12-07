@@ -84,3 +84,13 @@ export function lengkapiEfek<A extends AdeganEfek>(adegan: A[], judul: string): 
   });
 }
 
+
+// ============ Batu keramat (tanda rumah ghaib di siang hari) ============
+/** Paling banyak batu keramat di video (kavling Blok Rawa terdekat). */
+export const BATU_MAKS = 40;
+/** Detik munculnya batu ke-k dari n batu baru dalam adegan sepanjang `lama`: makin lama makin cepat (plop… plop.plop.plop).
+ *  Dipakai panggung.ts (gambar) dan rekam/musik.mjs (bunyi plop), jadi selalu pas. */
+export function saatBatu(k: number, n: number, lama: number) {
+  const mulai = 0.35, akhir = Math.max(mulai + 0.4, lama - 0.7);
+  return mulai + Math.pow((k + 0.5) / Math.max(1, n), 0.62) * (akhir - mulai);
+}
