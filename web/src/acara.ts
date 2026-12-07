@@ -30,7 +30,7 @@ const sisa = (jam: number) => {
 
 export function acaraKini(jam: number, t: Tanggal = tanggalWib()): Acara {
   const malamTahunBaru = t.bln === 12 && t.tgl === 31, tahunBaru = t.bln === 1 && t.tgl === 1;
-  const natal = t.bln === 12 && t.tgl >= 20 && t.tgl <= 26;
+  const natal = t.bln === 12; // musim salju angker sepanjang Desember
   let kembangApi = 0;
   if (malamTahunBaru) kembangApi = jam >= 23.5 ? 1 : jam >= 20 ? 0.35 : jam >= 18 ? 0.12 : 0;
   if (tahunBaru) kembangApi = jam < 0.75 ? 1 : jam < 3 ? 0.3 : 0;
@@ -38,8 +38,10 @@ export function acaraKini(jam: number, t: Tanggal = tanggalWib()): Acara {
   let kabar: string | null = null;
   if (malamTahunBaru) kabar = jam >= 18 ? `Menuju ${t.th + 1}: ${sisa(jam)} lagi. Kembang api mulai dinyalakan.` : `Nanti malam tahun baru. Mbah Kunci sudah menyiapkan kembang api.`;
   else if (tahunBaru) kabar = `Selamat Tahun Baru ${t.th}! Desa masih berdiri. Pak Bono gagal lagi.`;
-  else if (natal) kabar = t.tgl >= 24
-    ? 'Selamat Natal bagi yang merayakan. Salju turun di desa, entah dari mana.'
-    : 'Salju turun di desa. Kata Mbah Kunci ini salju kiriman, jangan ditanya dari mana.';
+  else if (natal) kabar = t.tgl === 24 || t.tgl === 25
+    ? 'Selamat Natal bagi yang merayakan. Salju turun di desa, entah dari mana. Manusia saljunya dari tadi melihat ke sini.'
+    : t.tgl > 25
+      ? 'Salju masih turun. Kado di bawah pohon Natal belum ada yang berani membuka.'
+      : 'Salju turun di desa. Kata Mbah Kunci ini salju kiriman, jangan ditanya dari mana. Kado di alun-alun jangan dibuka.';
   return { natal, tahunBaru: malamTahunBaru ? t.th + 1 : tahunBaru ? t.th : null, kembangApi, kabar };
 }

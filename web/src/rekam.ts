@@ -16,6 +16,7 @@ import { HANTU, type HantuId } from './hantu';
 import { svgGambar, LABEL_DALAM, GAMBAR_BERGETAR } from './rekam-gambar';
 import { acaraKini } from './acara';
 import { BULUH, DANAU } from './alam';
+import type { JenisCuaca } from './cuaca';
 import { buatPanggung, LOKASI, type KeramatAdegan, type Lokasi, type Pemain, type Siapa } from './panggung';
 import { EfekLayar, LayarHP, DeretHantu, lengkapiEfek, pasangSampul, type Transisi, type Efek, type Zoom, type Layar } from './rekam-efek';
 
@@ -82,6 +83,8 @@ export interface Rencana {
   keramat?: number;
   /** jumlah warga untuk luas zona proyek di awal video (bawaan 0 = zona penuh) */
   proyek?: number;
+  /** cuaca di video (bawaan cerah supaya tokoh jelas): cerah, mendung, hujan, salju, hujansalju */
+  cuaca?: JenisCuaca;
   adegan: Adegan[];
   caption?: string;
   /** sampul (thumbnail): judul besar 2 sampai 4 kata, emoji, dan adegan yang dipotret (bawaan: adegan hook) */
@@ -430,6 +433,7 @@ function mulai(r: Rencana): number {
   const jam = ((r.jam % 24) + 24) % 24;
   scene.setAcara(acaraKini(jam));
   scene.setWaktu(jam);
+  scene.setCuaca(r.cuaca ?? 'cerah');
   pasangWarga(r.warga ?? 6);
   const siang = jam >= 9.5 && jam < 15.5;
   // Rencana baru (ada pemain): tokoh utama beradegan; rencana lama: tokoh bergerak sendiri seperti di web

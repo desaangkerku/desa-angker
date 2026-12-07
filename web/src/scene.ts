@@ -22,6 +22,7 @@ import { buatHewan } from './hewan';
 import { buatPedagangLewat } from './pedagang';
 import { suasana } from './langit';
 import { buatCakrawala } from './cakrawala';
+import { buatHujan, buatPengaturCuaca, cuacaKini, type JenisCuaca } from './cuaca';
 import { buatSamaran, samaranOcong, type Samaran } from './samaran';
 import { pasangTakut } from './takut';
 import { faseDari } from './waktu';
@@ -53,6 +54,10 @@ export interface DesaScene {
   addArwah: (label: string, wujud?: HantuId | null, level?: 1 | 2, status?: string | null) => void;
   /** jam WIB desimal: mengatur langit, cahaya, dan siapa yang muncul */
   setWaktu: (jam: number) => void;
+  /** paksa cuaca (mode rekam video); null = ikut jadwal cuaca desa */
+  setCuaca: (j: JenisCuaca | null) => void;
+  /** cuaca desa sekarang */
+  cuaca: () => JenisCuaca;
   posisi: () => { x: number; z: number };
   /** posisi untuk dikirim ke arwah lain: di lapangan, relatif ke pusat lapangan dan r = 1 */
   posisiDaring: () => { x: number; z: number; r: 0 | 1 };
@@ -133,7 +138,6 @@ export type Sutradara = (t: number, dt: number, kamera: THREE.PerspectiveCamera,
 
 export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   container.appendChild(renderer.domElement);
@@ -250,6 +254,9 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   const bisaPudar = (g: THREE.Group) => {
     const kotak = new THREE.Box3().setFromObject(g), bahan = new Set<THREE.Material>();
     g.traverse(o => { if ((o as THREE.Mesh).isMesh) bahan.add((o as THREE.Mesh).material as THREE.Material); });
+    // Selalu "transparent" sejak awal (opacity tetap 1): kalau baru diubah saat memudar, HP harus menyusun ulang
+    // shader di tengah jalan dan layar macet sesaat. Yang diganti saat memudar cukup opacity dan depthWrite.
+    for (const b of bahan) b.transparent = true;
     penghalang.push({ g, r: (kotak.max.x - kotak.min.x) / 2 + 0.5, tinggi: kotak.max.y, kini: 1, tuju: 1, bahan: [...bahan], kotak });
   };
   function animasiPudar(dt: number) {
@@ -260,11 +267,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       if (Math.abs(o.tuju - o.kini) < 0.01) o.kini = o.tuju;
       for (const b of o.bahan) {
         b.opacity = o.kini;
-        if (penuh !== (o.kini === 1)) { // entering or leaving the see-through state
-          b.transparent = o.kini < 1;
-          b.depthWrite = o.kini === 1;
-          b.needsUpdate = true;
-        }
+        if (penuh !== (o.kini === 1)) b.depthWrite = o.kini === 1; // masuk/keluar tembus pandang (tanpa susun ulang shader)
       }
     }
   }
@@ -296,6 +299,14 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
 
   const dekorasi = buatDekorasi();
   scene.add(dekorasi.natal, dekorasi.tahun, dekorasi.api, dekorasi.kilat);
+  // Cuaca: mendung, hujan, salju. Nilai dasar cahaya disimpan setWaktu, lalu diredupkan sesuai cuaca.
+  const hujan = buatHujan();
+  scene.add(hujan.garis);
+  const pengaturCuaca = buatPengaturCuaca();
+  let cuacaAwal = false, cuacaPaksa: JenisCuaca | null = null, jenisCuaca: JenisCuaca = 'cerah', kilatPetir = 0;
+  const dasarCahaya = { langit: new THREE.Color(), hemi: 1, arah: 1 };
+  const KELABU = { siang: new THREE.Color(0x8d969c), malam: new THREE.Color(0x14181d) };
+  const CERAH = { mendung: 0, hujan: 0, salju: 0 };
   let acara: Acara = { natal: false, tahunBaru: null, kembangApi: 0, kabar: null };
   let rintanganAcara: { x: number; z: number; r: number }[] = [];
   const rintanganTambahan: { x: number; z: number; r: number }[] = [];
@@ -454,6 +465,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   interface Lain {
     data: Penghuni; g: THREE.Group; tubuh: THREE.Group; tujuan: THREE.Vector3; fase: number; el: HTMLElement;
     rute: Rute | null;
+    /** arwah online: posisi terakhir yang diterima, kapan, dan kecepatannya (untuk menebak gerak di antara kiriman) */
+    terima?: { x: number; z: number; waktu: number; vx: number; vz: number };
     /** gerak jalan natural: 0 diam .. 1 berjalan (dihaluskan) */
     laju?: number;
     /** model utuh (satu-dua mesh) untuk yang jauh, model bersendi untuk yang dekat */
@@ -551,6 +564,10 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       // Siang hari arwah offline sedang menyamar, jadi diam di tempat yang sama untuk semua orang (titik rute di awal blok 6 jam).
       const melangkah = !!o.rute && posisiRute(o.rute, siang ? Math.floor(kini / 21600) * 21600 : kini, o.tujuan) && !siang;
       if (o.rute) jagaJarak(o);
+      else if (o.terima) { // tebak posisi di antara kiriman: lanjutkan arah geraknya paling lama 0,6 detik
+        const umur = Math.min(performance.now() / 1000 - o.terima.waktu, 0.6);
+        o.tujuan.set(o.terima.x + o.terima.vx * umur, 0, o.terima.z + o.terima.vz * umur);
+      }
       const p = o.g.position;
       if (Math.hypot(o.tujuan.x - p.x, o.tujuan.z - p.z) > 80) p.copy(o.tujuan); // lewat gapura: langsung pindah, bukan berjalan jauh
       o.g.visible = wilayahDi(o.tujuan.x) === wilayahKini; // yang di wilayah lain tidak digambar
@@ -558,7 +575,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       const dx = o.tujuan.x - p.x, dz = o.tujuan.z - p.z, d = Math.hypot(dx, dz);
       const jalan = d > 0.05 || melangkah;
       if (d > 0.001) {
-        const v = Math.min(d, Math.max(4.6, d * 1.5) * dt);
+        // arwah online: kejar posisi tebakan dengan halus (tidak jalan-berhenti-jalan tiap kiriman posisi)
+        const v = o.terima ? Math.min(d, Math.max(d * 6, 1.5) * dt) : Math.min(d, Math.max(4.6, d * 1.5) * dt);
         p.x += (dx / d) * v;
         p.z += (dz / d) * v;
         const arah = Math.atan2(dx, dz), r = o.g.rotation.y;
@@ -615,6 +633,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   // Walk mode
   let jalanAktif = false;
   const gerak = { x: 0, y: 0, lari: false };
+  /** masukan joystick/tombol yang dihaluskan: mulai, berhenti, dan belok tidak menyentak */
+  const gerakHalus = { x: 0, y: 0, lari: 0 };
   let dekatCb: (id: string | null) => void = () => {};
   let dekatKini: string | null = null;
   let kameraAwal: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
@@ -641,16 +661,20 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
 
   function langkah(dt: number) {
     const p = arwahGroup.position;
-    const kuat = Math.min(1, Math.hypot(gerak.x, gerak.y));
+    const h = Math.min(1, dt * 12);
+    gerakHalus.x += (gerak.x - gerakHalus.x) * h;
+    gerakHalus.y += (gerak.y - gerakHalus.y) * h;
+    gerakHalus.lari += ((gerak.lari ? 1 : 0) - gerakHalus.lari) * Math.min(1, dt * 5);
+    const kuat = Math.min(1, Math.hypot(gerakHalus.x, gerakHalus.y));
     const lama = p.clone();
-    if (kuat > 0.08) {
+    if (kuat > 0.03) {
       const maju = Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z);
-      const arah = maju - Math.atan2(gerak.x, gerak.y);
-      const v = (gerak.lari ? 8 : 4.6) * kuat * dt;
+      const arah = maju - Math.atan2(gerakHalus.x, gerakHalus.y);
+      const v = (4.6 + 3.4 * gerakHalus.lari) * kuat * dt;
       p.x += Math.sin(arah) * v;
       p.z += Math.cos(arah) * v;
       const beda = Math.atan2(Math.sin(arah - arwahGroup.rotation.y), Math.cos(arah - arwahGroup.rotation.y));
-      arwahGroup.rotation.y += beda * Math.min(1, dt * 10);
+      if (kuat > 0.15) arwahGroup.rotation.y += beda * Math.min(1, dt * 9); // saat mengerem tidak berputar sendiri
       const halangan = wilayahKini === 'lapangan' ? lapangan.rintangan : [...rintangan, ...rintanganAcara, ...rintanganTambahan, { x: mbah.group.position.x, z: mbah.group.position.z, r: 1.2 }];
       for (const o of halangan) {
         const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + 0.4;
@@ -697,6 +721,9 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   let arwahTerakhir: [string, (HantuId | null)?, (1 | 2)?, (string | null)?] | null = null;
   let siang: boolean | null = null;
   let jamKini = 20;
+  /** Lapangan Gentayangan selalu malam (supaya acara tetap seru walau di dunia nyata masih siang) */
+  const JAM_LAPANGAN = 22;
+  const jamPakai = () => (wilayahKini === 'lapangan' ? JAM_LAPANGAN : jamKini);
 
   // Ocong hops between spots along a loop
   const route = [new THREE.Vector3(0, 0, 7), new THREE.Vector3(2, 0, 4), new THREE.Vector3(-4, 0, 3), new THREE.Vector3(0, 0, -1)];
@@ -787,7 +814,30 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   let dikendali = false;
   const sinar = new THREE.Ray(), titikKena = new THREE.Vector3();
   const clock = new THREE.Clock();
+  // Resolusi adaptif: kalau HP tidak sanggup menggambar mulus (di bawah ~48 gambar per detik), ketajaman
+  // diturunkan bertahap (2 → 1,75 → … → 1) supaya gerakan tetap halus. Mode rekam video selalu tajam penuh.
+  const layarSentuh = matchMedia('(pointer: coarse)').matches;
+  let rasio = Math.min(window.devicePixelRatio, layarSentuh ? 1.75 : 2);
+  renderer.setPixelRatio(rasio);
+  let ukurMulai = performance.now() + 4000, ukurJumlah = 0, ukurTotal = 0, ukurLalu = 0;
+  const ukurKelancaran = () => {
+    const kini = performance.now(), selang = kini - ukurLalu;
+    ukurLalu = kini;
+    if (document.hidden || document.body.classList.contains('rekam') || rasio <= 1 || kini < ukurMulai) return;
+    if (selang > 250) { ukurJumlah = ukurTotal = 0; return; } // tab baru aktif lagi / jeda panjang: jangan dihitung
+    ukurJumlah++;
+    ukurTotal += selang;
+    if (ukurTotal < 2000) return;
+    if (ukurTotal / ukurJumlah > 1000 / 48) {
+      rasio = Math.max(1, rasio - 0.25);
+      renderer.setPixelRatio(rasio);
+      ukurMulai = kini + 1000; // beri waktu sebentar sebelum mengukur lagi
+    }
+    ukurJumlah = ukurTotal = 0;
+  };
+
   renderer.setAnimationLoop(() => {
+    ukurKelancaran();
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
 
@@ -848,7 +898,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     sungai.animate(t);
     animasiPohonLentera(t);
     animasiLain(t, dt);
-    if (dekorasi.animate(t, dt, controls.target, suasana(jamKini).malam > 0.45 ? acara.kembangApi : 0, camera)) letusCb();
+    if (dekorasi.animate(t, dt, controls.target, suasana(jamPakai()).malam > 0.45 ? acara.kembangApi : 0, camera)) letusCb();
     urutkanLain(t);
     if (jalanAktif) langkah(dt);
     animasiPudar(dt);
@@ -864,6 +914,13 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       if (camera.position.distanceTo(kameraTuju.pos) < 0.05) kameraTuju = null;
     }
     for (const f of tiapGambarTambahan) f(t, dt, malamKini);
+    if (pengaturCuaca.langkah(dt) || kilatPetir > 0) {
+      // petir sesekali saat hujan lebat: langit berkilat sebentar
+      kilatPetir = Math.max(0, kilatPetir - dt);
+      terapkanCuaca();
+    }
+    if (wilayahKini === 'desa' && pengaturCuaca.kini.hujan > 0.7 && !document.body.classList.contains('rekam') && Math.random() < dt / 14) kilatPetir = 0.35;
+    hujan.animate(dt, controls.target, wilayahKini === 'desa' ? pengaturCuaca.kini.hujan : 0, malamKini);
     cakrawala.animate(t, camera.position);
     if (wilayahKini === 'lapangan') lapangan.animate(t, dt, malamKini);
     else gapuraDesa.animate(t);
@@ -899,9 +956,29 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   const terapkanMalam = (malam: number) =>
     scene.traverse(o => { if (o.userData.malam) (o as THREE.PointLight).intensity = o.userData.malam * malam; });
 
-  return {
-    setWaktu(jam) {
-      jamKini = jam;
+  /** Redupkan langit dan cahaya sesuai cuaca. Lapangan Gentayangan selalu cerah (tempat acara). */
+  const terapkanCuaca = () => {
+    const c = wilayahKini === 'lapangan' ? CERAH : pengaturCuaca.kini;
+    const m = c.mendung;
+    (scene.background as THREE.Color).copy(dasarCahaya.langit).lerp(KELABU.malam.clone().lerp(KELABU.siang, 1 - malamKini), m * 0.65);
+    const petir = kilatPetir > 0 ? (Math.sin(kilatPetir * 40) > 0 ? 2.2 : 0.6) * (kilatPetir / 0.35) : 0;
+    hemi.intensity = dasarCahaya.hemi * (1 - m * 0.4) + petir;
+    moonLight.intensity = dasarCahaya.arah * (1 - m * 0.7);
+    cakrawala.setMendung(m);
+    dekorasi.setSalju(c.salju);
+  };
+
+  const hasil: DesaScene = {
+    setCuaca(j) {
+      cuacaPaksa = j;
+      jenisCuaca = j ?? cuacaKini(jamKini);
+      pengaturCuaca.setJenis(jenisCuaca);
+      terapkanCuaca();
+    },
+    cuaca: () => jenisCuaca,
+    setWaktu(jamAsli) {
+      jamKini = jamAsli;
+      const jam = jamPakai();
       const s = suasana(jam);
       malamKini = s.malam;
       (scene.background as THREE.Color).copy(s.langit);
@@ -925,9 +1002,19 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       alam.setMalam(s.malam);
       pinggiran.setMalam(s.malam);
       sungai.setMalam(s.malam);
-      if (acara.natal) { // tanah dan jalan setapak tertutup salju tipis
-        (ground.material as THREE.MeshStandardMaterial).color.lerp(new THREE.Color(s.malam > 0.5 ? 0x7d8f99 : 0xdce6ea), 0.45);
-        (path.material as THREE.MeshStandardMaterial).color.lerp(new THREE.Color(0xdce6ea), 0.3);
+      dasarCahaya.langit.copy(s.langit);
+      dasarCahaya.hemi = s.hemiKuat;
+      dasarCahaya.arah = s.arahKuat;
+      if (!cuacaPaksa) {
+        const j = cuacaKini(jamKini);
+        if (j !== jenisCuaca || !cuacaAwal) { jenisCuaca = j; pengaturCuaca.setJenis(j); cuacaAwal = true; }
+      }
+      terapkanCuaca();
+      if (acara.natal) { // tanah, jalan setapak, dan bukit tertutup salju tipis
+        const putih = new THREE.Color(s.malam > 0.5 ? 0x7d8f99 : 0xdce6ea);
+        (ground.material as THREE.MeshStandardMaterial).color.lerp(putih, 0.45);
+        (path.material as THREE.MeshStandardMaterial).color.lerp(putih, 0.3);
+        bukitMat.color.lerp(putih, 0.55);
       }
 
       const kiniSiang = faseDari(jam).id === 'siang';
@@ -964,7 +1051,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       controls.update();
       dekatKini = null;
       dekatCb(null);
-      terapkanMalam(suasana(jamKini).malam); // lampu lapangan ikut menyala/padam sesuai jam
+      hasil.setWaktu(jamKini); // lapangan selalu malam; kembali ke desa ikut jam asli
       wilayahCb.forEach(cb => cb(w));
     },
     setGerhana(ya) { cakrawala.setGerhana(ya); },
@@ -997,7 +1084,20 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       }
     },
     onPilih(cb) { pilihCb = cb; },
-    gerakLain(id, x, z, r) { const o = lain.get(id); if (o && !o.rute) { const w = keDunia(x, z, r); o.tujuan.set(w.x, 0, w.z); } },
+    gerakLain(id, x, z, r) {
+      const o = lain.get(id);
+      if (!o || o.rute) return;
+      const w = keDunia(x, z, r), kini = performance.now() / 1000, lalu = o.terima;
+      let vx = 0, vz = 0;
+      if (lalu && kini - lalu.waktu > 0.05 && kini - lalu.waktu < 2) {
+        vx = (w.x - lalu.x) / (kini - lalu.waktu);
+        vz = (w.z - lalu.z) / (kini - lalu.waktu);
+        const cepat = Math.hypot(vx, vz);
+        if (cepat > 10) { vx *= 10 / cepat; vz *= 10 / cepat; } // loncatan (misal lewat gapura) tidak ditebak
+      }
+      o.terima = { x: w.x, z: w.z, waktu: kini, vx, vz };
+      o.tujuan.set(w.x, 0, w.z);
+    },
     setJalan(aktif) {
       if (aktif === jalanAktif) return;
       jalanAktif = aktif;
@@ -1079,7 +1179,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
         wilayahKini = w;
         lapangan.group.visible = w === 'lapangan';
         cakrawala.group.visible = w === 'desa';
-        terapkanMalam(suasana(jamKini).malam);
+        hasil.setWaktu(jamKini);
       },
       setelahGambar(fn) { setelahGambar = fn; },
     }),
@@ -1150,9 +1250,10 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       tag.position.set(0, wujud ? 3 : 3.2, 0);
       model.group.add(tag, lampuWajah());
       arwahGroup.add(model.group);
-      terapkanMalam(suasana(jamKini).malam);
+      terapkanMalam(suasana(jamPakai()).malam);
     },
   };
+  return hasil;
 }
 
 /** Jumlah huruf pesan obrolan di gelembung peta; selengkapnya di tab Ngobrol. */

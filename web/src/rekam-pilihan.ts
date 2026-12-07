@@ -37,7 +37,7 @@ export type Zoom = keyof typeof ZOOM;
 
 /** Tangkapan layar web yang bisa ditampilkan di HP (dipotret otomatis oleh rekam/rekam.mjs sebelum merekam). */
 export const LAYAR = {
-  peta: { teks: 'peta desa 3D di desaangker.netlify.app (arwah warga berkeliaran)', fokus: [0.5, 0.48], ketuk: [0.5, 0.48] },
+  peta: { teks: 'peta desa 3D di desaangker.pages.dev (arwah warga berkeliaran)', fokus: [0.5, 0.48], ketuk: [0.5, 0.48] },
   kartu: { teks: 'tab Kartu Arwah: kartu identitas, Poin Seram, tombol check-in', fokus: [0.5, 0.34], ketuk: [0.5, 0.62] },
   rumah: { teks: 'rumah ghaib milik warga di peta malam hari, bertuliskan "Rumahku"', fokus: [0.5, 0.45], ketuk: [0.5, 0.42] },
   energi: { teks: 'arwah mengambil bola energi bercahaya di peta, poin bertambah', fokus: [0.5, 0.5], ketuk: [0.55, 0.5] },

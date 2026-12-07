@@ -182,13 +182,16 @@ export function buatCakrawala() {
   [jauh, salju].forEach(o => (o.renderOrder = -7));
   kabut1.renderOrder = -6; tengah.renderOrder = -5; hutan.renderOrder = lantaiHutan.renderOrder = -4; kabut2.renderOrder = -3;
 
-  let gerhana = false, jamKini = 12, malamKini = 0;
+  let gerhana = false, jamKini = 12, malamKini = 0, mendung = 0;
+  const KELABU_SIANG = new THREE.Color(0x8d969c), KELABU_MALAM = new THREE.Color(0x15191f);
   const c1 = new THREE.Color(), c2 = new THREE.Color();
   const palet = (k: keyof Palet, jam: number) => {
     const i = Math.max(1, TITIK.findIndex(t => t[0] > jam));
     const [ja, na] = TITIK[i - 1], [jb, nb] = TITIK[i];
     const P = (n: string) => (n === 'siang' ? SIANG : n === 'sore' ? SORE : gerhana ? GERHANA : MALAM);
-    return c1.setHex(P(na)[k]).lerp(c2.setHex(P(nb)[k]), (jam - ja) / (jb - ja)).clone();
+    const w = c1.setHex(P(na)[k]).lerp(c2.setHex(P(nb)[k]), (jam - ja) / (jb - ja)).clone();
+    // mendung: semua warna langit dan latar ditarik ke kelabu
+    return mendung > 0 ? w.lerp(c2.copy(KELABU_SIANG).lerp(KELABU_MALAM, malamKini), mendung * (k === 'atas' || k === 'bawah' || k === 'awan' ? 0.7 : 0.4)) : w;
   };
 
   function atur(jam: number, malam: number) {
@@ -208,10 +211,10 @@ export function buatCakrawala() {
     matKabut1.color.copy(palet('kabut', jam));
     matKabut2.color.copy(palet('kabut', jam));
     awanMat.color.copy(palet('awan', jam));
-    awanMat.opacity = 0.92 - malam * 0.55;
+    awanMat.opacity = Math.min(0.97, 0.92 - malam * 0.55 + mendung * 0.4);
     // matahari: terbit di timur, melengkung di langit utara (di depan kamera), terbenam di barat
     const siangKah = jam > 5.4 && jam < 18.6;
-    matahari.visible = siangKah && malam < 0.9;
+    matahari.visible = siangKah && malam < 0.9 && mendung < 0.55;
     if (matahari.visible) {
       const th = THREE.MathUtils.clamp((jam - 6) / 12, -0.03, 1.03) * Math.PI;
       matahari.position.set(Math.cos(th), Math.max(0.03, Math.sin(th) * 0.4), -Math.sin(th) * 0.55 - 0.25).normalize().multiplyScalar(R_LANGIT - 20);
@@ -222,7 +225,7 @@ export function buatCakrawala() {
       matahari.lookAt(0, 0, 0);
     }
     // malam: bintang dan bulan (merah saat gerhana)
-    bintang.visible = bulan.visible = malam > 0.3;
+    bintang.visible = bulan.visible = malam > 0.3 && mendung < 0.55;
     bintangMat.opacity = THREE.MathUtils.clamp((malam - 0.3) / 0.5, 0, 1);
     bulanMat.color.setHex(gerhana ? 0xa8402b : 0xf3ecd2);
     kawahMat.color.setHex(gerhana ? 0x8a3324 : 0xddd3b4);
@@ -240,6 +243,8 @@ export function buatCakrawala() {
     setWaktu: atur,
     /** gerhana bulan merah (malam Jumat) */
     setGerhana(ya: boolean) { if (ya !== gerhana) { gerhana = ya; atur(jamKini, malamKini); } },
+    /** 0 = cerah .. 1 = mendung tebal */
+    setMendung(m: number) { if (Math.abs(m - mendung) > 0.015 || (m === 0 && mendung !== 0)) { mendung = m; atur(jamKini, malamKini); } },
     /** tiap gambar: ikut kamera (latar tak terjangkau), awan bergeser, bintang berkelip */
     animate(t: number, kamera: THREE.Vector3) {
       group.position.set(kamera.x, 0, kamera.z);

@@ -1,3 +1,4 @@
+import { NAMA_CUACA } from './cuaca';
 import './style.css';
 import desaJson from './data/desa.json';
 import { createScene } from './scene';
@@ -123,7 +124,6 @@ function perbaruiWaktu() {
   const jam = jamWib();
   const fase = faseDari(jam);
   document.getElementById('jam-angka')!.textContent = `${tulisJam(jam)} WIB`;
-  document.getElementById('jam-fase')!.textContent = fase.nama;
   const kabar = document.getElementById('jam-kabar')!;
   const acara = acaraKini(jam);
   scene.setAcara(acara);
@@ -135,10 +135,14 @@ function perbaruiWaktu() {
   document.body.dataset.fase = fase.id;
   scene.setGerhana(malamJumat());
   scene.setWaktu(jam);
+  const cuaca = scene.cuaca();
+  document.getElementById('jam-fase')!.textContent = scene.wilayah() === 'lapangan' ? 'Malam abadi'
+    : cuaca === 'cerah' ? fase.nama : `${fase.nama} · ${NAMA_CUACA[cuaca]}`;
   suara.setWaktu(jam, suasana(jam).malam);
 }
 perbaruiWaktu();
 setInterval(perbaruiWaktu, 10_000);
+scene.onWilayah(() => perbaruiWaktu());
 document.addEventListener('visibilitychange', () => {
   suara.tampak(!document.hidden);
   if (!document.hidden) perbaruiWaktu();
