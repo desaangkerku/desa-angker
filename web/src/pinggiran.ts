@@ -165,5 +165,7 @@ export function buatPinggiran() {
       airMat.color.copy(airT).lerp(airG, malam);
       padiMat.color.copy(padiT).lerp(padiG, malam);
     },
+    /** jalan setapak tertutup salju tipis (musim Natal); dipanggil sesudah setMalam */
+    setSalju(putih: THREE.Color, k: number) { tanahMat.color.lerp(putih, k); },
   };
 }

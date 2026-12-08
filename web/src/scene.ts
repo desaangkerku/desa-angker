@@ -1107,6 +1107,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
         const putih = new THREE.Color(s.malam > 0.5 ? 0x7d8f99 : 0xdce6ea);
         (ground.material as THREE.MeshStandardMaterial).color.lerp(putih, 0.45);
         (path.material as THREE.MeshStandardMaterial).color.lerp(putih, 0.3);
+        sungai.setSalju(putih, 0.3); // alun-alun dan jalan setapak ikut bersalju, supaya warnanya sama dengan jalan tengah
+        pinggiran.setSalju(putih, 0.3);
         bukitMat.color.lerp(putih, 0.55);
       }
 

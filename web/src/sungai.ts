@@ -254,6 +254,8 @@ export function buatSungai() {
       tanahAlun.color.copy(alunSiang).lerp(alunMalam, malam);
       lampuMat.emissiveIntensity = malam * 1.4;
     },
+    /** tanah alun-alun tertutup salju tipis (musim Natal); dipanggil sesudah setMalam */
+    setSalju(putih: THREE.Color, k: number) { tanahAlun.color.lerp(putih, k); },
     animate(t: number) {
       for (const o of busaTerjun) {
         const { mulai, l, titik } = o.userData, u = (mulai + t * 0.45) % 1, p = titik(u, l * (0.45 + u * 0.75) / 1.2, 0.2);
