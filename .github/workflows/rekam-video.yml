@@ -22,7 +22,8 @@ permissions:
 jobs:
   rekam:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # Server GitHub menggambar tanpa kartu grafis: video 40-60 detik bisa makan 1-2 jam (mode cepat).
+    timeout-minutes: 200
     defaults:
       run:
         working-directory: web
@@ -55,6 +56,7 @@ jobs:
       - name: Rekam
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          REKAM_SKALA: '1.25'   # mode cepat: digambar sedikit lebih kecil lalu diperbesar ke 1080x1920
         run: node rekam/rekam.mjs "rekam/rencana/$VIDEO.json" "rekam/hasil/$VIDEO.mp4"
       - name: Simpan hasil
         uses: actions/upload-artifact@v4
@@ -114,7 +116,8 @@ jobs:
           echo
           echo "Video diunggah, bot sudah dikabari."
       - name: Kabari bot kalau gagal
-        if: failure() && github.event_name == 'repository_dispatch' && github.event.client_payload.balas
+        # cancelled(): juga saat dihentikan karena kelamaan, supaya bot tidak menunggu tanpa kabar
+        if: (failure() || cancelled()) && github.event_name == 'repository_dispatch' && github.event.client_payload.balas
         env:
           ALAMAT: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
