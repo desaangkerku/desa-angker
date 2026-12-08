@@ -3,10 +3,10 @@
 // Membuka rekam.html di Chromium tanpa layar, menjalankan waktu halaman gambar demi gambar (30 per detik),
 // memotret tiap gambar, lalu menggabungkannya dengan musik buatan sendiri menjadi MP4 1080x1920 untuk Reels.
 // Laju gambar dibatasi 4 Mbps supaya berkas di bawah 50 MB (batas kirim Telegram dan penyimpanan Supabase gratis).
-import { readFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, mkdirSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename, resolve, dirname } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { buatMusik } from './musik.mjs';
@@ -17,6 +17,10 @@ import { lengkapiEfek } from '../src/rekam-pilihan.ts';
 process.env.VITE_SUPABASE_URL = '';
 process.env.VITE_SUPABASE_ANON_KEY = '';
 
+// Ketajaman gambar: 2 = tajam penuh (1080x1920 asli). Di GitHub (tanpa kartu grafis) dipakai REKAM_SKALA=1.25 (sekitar 1,7x lebih cepat):
+// digambar lebih kecil lalu diperbesar ke 1080x1920: lebih cepat, nyaris tak terlihat bedanya di HP.
+const SKALA = Math.min(2, Math.max(1, Number(process.env.REKAM_SKALA) || 2));
+const CEPAT = SKALA < 2;
 const FPS = 30;
 const [berkasRencana, keluar] = process.argv.slice(2);
 if (!berkasRencana) {
@@ -68,7 +72,7 @@ try {
     } finally { await hal.close(); }
   }
 
-  const page = await browser.newPage({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: { width: 540, height: 960 }, deviceScaleFactor: SKALA });
   page.on('pageerror', e => console.error('Galat di halaman:', e.message));
   await page.clock.install({ time: waktu });
   await page.goto(`${alamat}rekam.html`);
@@ -93,7 +97,7 @@ try {
       + '[redam][nar2]amix=inputs=2:duration=first:normalize=0:weights=0.85 1.15,alimiter=limit=0.95[a]';
   }
   ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
-    '-i', musik, ...masukSuara, '-filter_complex', saring, '-map', '0:v', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-maxrate', '4M', '-bufsize', '8M', '-pix_fmt', 'yuv420p',
+    '-i', musik, ...masukSuara, '-filter_complex', saring, '-map', '0:v', '-map', '[a]', '-c:v', 'libx264', '-preset', CEPAT ? 'veryfast' : 'medium', '-crf', '19', '-maxrate', '4M', '-bufsize', '8M', '-pix_fmt', 'yuv420p',
     '-vf', 'scale=1080:1920:flags=lanczos', '-r', String(FPS), '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', hasil],
   { stdio: ['pipe', 'inherit', 'inherit'] });
   const selesai = new Promise((ok, gagal) => ffmpeg.on('close', k => (k === 0 ? ok() : gagal(new Error(`ffmpeg gagal (kode ${k})`)))));
@@ -113,6 +117,11 @@ try {
   ffmpeg.stdin.end();
   await selesai;
   console.log(`\rSelesai: ${hasil} (${total} detik, direkam dalam ${Math.round((Date.now() - mulai) / 1000)} detik)`);
+  if (CEPAT) { // sampul tetap 1080x1920 untuk Instagram
+    const besar = `${berkasSampul}.besar.jpg`;
+    const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', berkasSampul, '-vf', 'scale=1080:1920:flags=lanczos', '-q:v', '2', besar]);
+    if (r.status === 0) renameSync(besar, berkasSampul);
+  }
   console.log(`Sampul: ${berkasSampul}`);
 } finally {
   ffmpeg?.stdin.destroyed || ffmpeg?.stdin.end();
