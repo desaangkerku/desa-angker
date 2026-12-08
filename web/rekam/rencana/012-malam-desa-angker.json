@@ -1,0 +1,199 @@
+{
+ "judul": "Malam di Desa Angker",
+ "jam": 23.4,
+ "warga": 20,
+ "cuaca": "salju",
+ "adegan": [
+  {
+   "detik": 3.8,
+   "kamera": "drone",
+   "lokasi": "lentera",
+   "barisan": "lingkar",
+   "pemain": [
+    {
+     "siapa": "mbah",
+     "aksi": "angkat_kunci"
+    }
+   ],
+   "teks": "Jam 12 malam…\ndesa ini *HIDUP*",
+   "gaya": "besar",
+   "gerak": "banting",
+   "transisi": "hitam"
+  },
+  {
+   "detik": 4.6,
+   "kamera": "lebar",
+   "lokasi": "warung",
+   "jam": 17.4,
+   "warga": 0,
+   "barisan": "bubar",
+   "pedagang": {
+    "siapa": "bakso",
+    "gerak": "lewat"
+   },
+   "teks": "6 jam\n*sebelumnya…*",
+   "gerak": "ketik",
+   "transisi": "zoom_keluar",
+   "efek": "kenangan",
+   "suara": "Enam jam sebelumnya. Desa ini kelihatan sepi. Cuma Mas Bakso yang lewat."
+  },
+  {
+   "detik": 4,
+   "kamera": "lebar",
+   "lokasi": "airterjun",
+   "jam": 18.7,
+   "teks": "Matahari\n*tenggelam*",
+   "gerak": "gelombang",
+   "transisi": "asap",
+   "suara": "Matahari tenggelam di balik bukit barat."
+  },
+  {
+   "detik": 4.4,
+   "kamera": "sedang",
+   "lokasi": "gerbang",
+   "jam": 21,
+   "pemain": [
+    {
+     "siapa": "mbah",
+     "aksi": "panggil"
+    }
+   ],
+   "fokus": "mbah",
+   "teks": "Mbah\n*memanggil…*",
+   "gerak": "geser",
+   "transisi": "geser_kiri",
+   "suara": "Begitu gelap, Mbah pukul kentongan."
+  },
+  {
+   "detik": 3.4,
+   "kamera": "lebar",
+   "lokasi": "kuburan",
+   "jam": 22,
+   "warga": 20,
+   "teks": "KUBURAN DESA",
+   "gerak": "label",
+   "transisi": "kilat",
+   "suara": "Dan mereka pun bangun."
+  },
+  {
+   "detik": 2.2,
+   "kamera": "lebar",
+   "lokasi": "sumur",
+   "teks": "SUMUR TUA",
+   "gerak": "label",
+   "transisi": "geser_kiri"
+  },
+  {
+   "detik": 2.2,
+   "kamera": "lebar",
+   "lokasi": "beringin",
+   "teks": "BERINGIN KERAMAT",
+   "gerak": "label",
+   "transisi": "kilat"
+  },
+  {
+   "detik": 2.2,
+   "kamera": "lebar",
+   "lokasi": "jembatan",
+   "teks": "JEMBATAN SUNGAI",
+   "gerak": "label",
+   "transisi": "geser_kiri"
+  },
+  {
+   "detik": 4.8,
+   "kamera": "massa",
+   "lokasi": "barisan",
+   "jam": 23.2,
+   "barisan": "datang",
+   "pemain": [
+    {
+     "siapa": "mbah",
+     "aksi": "angkat_kunci"
+    }
+   ],
+   "teks": "Semua\n*BERKUMPUL*",
+   "gerak": "geser",
+   "transisi": "zoom_masuk",
+   "suara": "Semua arwah berkumpul di alun-alun."
+  },
+  {
+   "detik": 5.6,
+   "kamera": "massa",
+   "lokasi": "barisan",
+   "barisan": "seirama",
+   "pemain": [
+    {
+     "siapa": "mbah",
+     "aksi": "tertawa"
+    }
+   ],
+   "teks": "Bergerak\n*SEIRAMA*",
+   "gerak": "pantul",
+   "transisi": "kilat"
+  },
+  {
+   "detik": 5,
+   "kamera": "massa",
+   "lokasi": "barisan",
+   "barisan": "ombak",
+   "transisi": "tirai",
+   "zoom": "keluar"
+  },
+  {
+   "detik": 4.6,
+   "kamera": "sedang",
+   "lokasi": "warung",
+   "pedagang": {
+    "siapa": "sate"
+   },
+   "teks": "Pak Sate:\n“Pembelinya kok\n*TEMBUS PANDANG*?”",
+   "gerak": "ketik",
+   "transisi": "geser_kiri"
+  },
+  {
+   "detik": 5.2,
+   "kamera": "drone",
+   "lokasi": "lentera",
+   "barisan": "lingkar",
+   "pemain": [
+    {
+     "siapa": "mbah",
+     "aksi": "angkat_kunci"
+    }
+   ],
+   "teks": "Menjaga desa\n*tiap malam*",
+   "gerak": "gelombang",
+   "transisi": "asap",
+   "suara": "Tiap malam, mereka menjaga desa ini. Supaya nggak digusur."
+  },
+  {
+   "detik": 4.4,
+   "kamera": "tarik",
+   "lokasi": "barisan",
+   "barisan": "sujud",
+   "pemain": [
+    {
+     "siapa": "mbah",
+     "aksi": "bicara"
+    }
+   ],
+   "fokus": "mbah",
+   "transisi": "zoom_masuk",
+   "suara": "Mau ikut jadi arwah penjaga desa, Cu?"
+  },
+  {
+   "detik": 4.2,
+   "kamera": "akhir",
+   "teks": "Jadi warga Desa Angker\nKomen *ARWAH* 👻",
+   "gaya": "akhir",
+   "transisi": "lingkaran",
+   "suara": "Komen arwah. Mbah tunggu."
+  }
+ ],
+ "sampul": {
+  "teks": "DESA INI\nHIDUP?!",
+  "emoji": "👻",
+  "adegan": 9
+ },
+ "caption": "Mau ikut jadi arwah penjaga desa? Komen ARWAH, nanti Mbah kirim link Kartu Arwah lewat DM 👻\n\nDi animasi horor kali ini, sore hari Desa Angker kelihatan sepi, cuma Mas Bakso yang lewat. Begitu matahari tenggelam di balik bukit barat, Mbah Kunci pukul kentongan dan para arwah bangun dari kuburan desa.\n\nLewat sumur tua, beringin keramat, sampai jembatan sungai, semuanya kumpul di alun-alun. Lalu berbaris dan bergerak seirama, sampai Pak Sate bingung kenapa pembelinya tembus pandang.\n\nTiap malam mereka menjaga desa ini supaya nggak digusur proyek Pak Bono.\n\n#desaangker #hororkomedi #animasi3d #arwah"
+}
