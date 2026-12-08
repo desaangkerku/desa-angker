@@ -63,6 +63,8 @@ export const LOKASI = {
   beringin: { pusat: [0.6, -20.6], depan: 0.15, teks: 'Dusun Beringin, di depan pohon beringin keramat' },
   sumur: { pusat: [26.9, -5.4], depan: 0.25, teks: 'Dusun Sumur, di depan sumur tua' },
   airterjun: { pusat: [-16.6, -31.2], depan: 1.41, teks: 'tepi mata air di kaki bukit barat, air terjun turun dari lereng bukit jadi hulu sungai desa' },
+  barisan: { pusat: [1.2, -7.5], depan: Math.PI, teks: 'depan barisan arwah warga di alun-alun utara; randu alas berlentera merah di belakang barisan' },
+  warung: { pusat: [-2.6, 16.9], depan: 0.25, teks: 'tepi jalan raya depan gerbang desa, tempat pedagang keliling (Mas Bakso siang, Pak Sate malam) berhenti' },
   lapangan: { pusat: [700, -8.4], depan: 0, teks: 'Lapangan Gentayangan, wilayah acara para arwah: lahan kosong berkabut, panggung bambu "DISEWAKAN", obor, ayunan bergoyang sendiri' },
 } as const;
 /** Kavling Blok Rawa tempat rumah ghaib dibangun (No. 1-6, Gang 1 Dusun Rawa). */

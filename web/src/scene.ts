@@ -111,6 +111,16 @@ export interface DesaScene {
   kameraKini: () => { pos: THREE.Vector3; lihat: THREE.Vector3 };
 }
 
+/**
+ * Koreografi arwah warga untuk video (semua bergerak serempak mengikuti ketukan).
+ * datang = berjalan ke barisan lalu berdiri; baris = berdiri rapi bernapas bareng; seirama = melompat-goyang-berputar serempak;
+ * ombak = gerakan seirama yang menjalar dari kiri ke kanan; sujud = membungkuk hormat bersama; lingkar = berjalan melingkari titik tengah.
+ */
+export type GayaBaris = 'datang' | 'baris' | 'seirama' | 'ombak' | 'sujud' | 'lingkar';
+export interface Barisan { x: number; z: number; hadap: number; gaya: GayaBaris }
+/** ketukan musik barisan (sama dengan rekam/musik.mjs) */
+export const KETUKAN_BARIS = 60 / 96;
+
 /** Tokoh utama dan alat bantu untuk sutradara video. */
 export interface Pemeran {
   mbah: ModelHantu; ocong: ModelHantu; bono: ModelBono; jemuran: Samaran;
@@ -126,6 +136,12 @@ export interface Pemeran {
   warga: () => THREE.Object3D[];
   /** mode rekam: tampilkan Lapangan Gentayangan (atau kembali ke desa) tanpa memindahkan arwah pengunjung */
   wilayah: (w: Wilayah) => void;
+  /** mode rekam: arwah warga berbaris dan bergerak serempak; null = kembali berkeliaran */
+  barisan: (b: Barisan | null) => void;
+  /** mode rekam: detik video sekarang, supaya gerak barisan pas dengan ketukan musik */
+  waktuVideo: (w: number) => void;
+  /** mode rekam: tampilkan pedagang (berhenti di tepi jalan depan gerbang, atau lewat di jalan raya); null = sembunyi */
+  pedagang: (jenis: 'bakso' | 'sate' | null, gerak?: 'henti' | 'lewat') => void;
   /** dipanggil tepat setelah tiap gambar selesai digambar (untuk memotret kanvas) */
   setelahGambar: (fn: ((kanvas: HTMLCanvasElement) => void) | null) => void;
   /** tambahkan benda baru ke desa (tokoh/properti khusus video, misalnya arwah tukang dan rumah ghaib) */
@@ -471,6 +487,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     laju?: number;
     /** model utuh (satu-dua mesh) untuk yang jauh, model bersendi untuk yang dekat */
     utuh?: THREE.Group; pecah?: THREE.Group | null; sendi?: Sendi; dasarY?: number;
+    /** arah hadap di barisan, tanpa putaran tari (mode rekam) */
+    arahBaris?: number;
   }
   const lain = new Map<string, Lain>();
   const titikSpot = spots.map(s => ({ x: s.x, z: s.z, r: 1.5 }));
@@ -558,8 +576,83 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     o.tujuan.z += gz;
   }
   const semu = new THREE.Object3D(); // badan bayangan untuk menghitung gerak jalan arwah lain
+  let barisan: Barisan | null = null, detikVideo = 0, barisMulai = 0;
+  const slotBaris = new THREE.Vector3();
+  /** Tempat arwah ke-i dari n di barisan (dan sudut hadapnya). Lingkar: dua cincin berputar berlawanan. */
+  function slot(b: Barisan, i: number, n: number, w: number, ke: THREE.Vector3) {
+    if (b.gaya === 'lingkar') {
+      const dalam = i % 2 === 0, k = dalam ? i / 2 : (i - 1) / 2, m = dalam ? Math.ceil(n / 2) : Math.floor(n / 2);
+      const r = dalam ? 2.9 : 4.1, arah = dalam ? 1 : -1, sudut = (k / Math.max(1, m)) * Math.PI * 2 + (dalam ? 0 : Math.PI / m) + arah * w * 0.32;
+      ke.set(b.x + Math.sin(sudut) * r, 0, b.z + Math.cos(sudut) * r);
+      return sudut + arah * Math.PI / 2; // menghadap arah berjalan
+    }
+    const kolom = Math.ceil(Math.sqrt(n * 0.9)), baris = Math.ceil(n / kolom);
+    const c = i % kolom, r = Math.floor(i / kolom), diBaris = r === baris - 1 ? n - r * kolom : kolom;
+    const lx = (c - (diBaris - 1) / 2) * 1.4 + (r % 2 ? 0.35 : -0.35), lz = ((baris - 1) / 2 - r) * 1.35; // baris belakang sedikit bergeser supaya wajahnya terlihat
+    const kx = Math.cos(b.hadap), kz = -Math.sin(b.hadap), dx = Math.sin(b.hadap), dz = Math.cos(b.hadap);
+    ke.set(b.x + kx * lx + dx * lz, 0, b.z + kz * lx + dz * lz);
+    return b.hadap;
+  }
+  /** Koreografi: true = arwah ini diatur barisan (lewati gerak biasa). */
+  function gerakBaris(o: Lain, i: number, n: number, t: number, dt: number) {
+    const b = barisan!;
+    const w = detikVideo, hadap = slot(b, i, n, w, slotBaris), p = o.g.position;
+    o.g.visible = wilayahDi(slotBaris.x) === wilayahKini;
+    let d = Math.hypot(slotBaris.x - p.x, slotBaris.z - p.z);
+    if (d > 14) { // terlalu jauh: muncul dari arah luar barisan, lalu berjalan masuk
+      const ax = (p.x - slotBaris.x) / d, az = (p.z - slotBaris.z) / d, jauh = 7 + (i % 5) * 1.3;
+      p.set(slotBaris.x + ax * jauh, 0, slotBaris.z + az * jauh);
+      d = jauh;
+    }
+    o.tujuan.copy(slotBaris);
+    const lingkar = b.gaya === 'lingkar', tiba = d < 0.06;
+    if (!tiba) {
+      const v = Math.min(d, (lingkar ? Math.max(1.6, d * 3) : 3.2) * dt);
+      p.x += ((slotBaris.x - p.x) / d) * v; p.z += ((slotBaris.z - p.z) / d) * v;
+    }
+    const jalan = !tiba && d > 0.25;
+    const arahJalan = Math.atan2(slotBaris.x - p.x, slotBaris.z - p.z);
+    const mau = jalan && !lingkar ? arahJalan : hadap;
+    const r0 = o.arahBaris ?? o.g.rotation.y;
+    o.arahBaris = r0 + Math.atan2(Math.sin(mau - r0), Math.cos(mau - r0)) * Math.min(1, dt * 7);
+    const dasar = o.dasarY ?? 0, sendi = o.sendi ?? {};
+    for (const j of Object.values(sendi)) j!.rotation.x = 0;
+    semu.position.set(0, dasar, 0); semu.rotation.set(0, 0, 0); semu.scale.setScalar(1);
+    o.laju = (o.laju ?? 0) + (((jalan || lingkar) ? 0.8 : 0) - (o.laju ?? 0)) * Math.min(1, dt * 6);
+    let putar = 0;
+    if (jalan || lingkar) GAYA_JALAN[o.data.wujud ?? 'arwah'](t + (lingkar ? 0 : o.fase), o.laju, semu, o.pecah?.visible ? sendi : {});
+    else {
+      // semua memakai jam video yang sama: gerakannya benar-benar serempak
+      const kolom = Math.ceil(Math.sqrt(n * 0.9));
+      const geser = b.gaya === 'ombak' ? (i % kolom) * 0.5 : 0;
+      const ketuk = (w - barisMulai) / KETUKAN_BARIS - geser;
+      if (b.gaya === 'seirama' || b.gaya === 'ombak') {
+        const naik = ketuk > 0 ? Math.pow(Math.abs(Math.sin(Math.PI * ketuk)), 1.6) : 0;
+        semu.position.y = dasar + naik * 0.38;
+        semu.rotation.z = ketuk > 0 ? Math.sin((Math.PI * ketuk) / 2) * 0.26 : 0; // goyang kiri-kanan tiap dua ketuk
+        const fase8 = ((ketuk % 8) + 8) % 8; // tiap delapan ketuk: berputar satu kali di ketuk ke-6 sampai ke-8
+        if (ketuk > 0 && fase8 > 6) putar = THREE.MathUtils.smoothstep(fase8, 6, 8) * Math.PI * 2;
+        const pendar = 1 - Math.min(1, Math.abs(ketuk - Math.round(ketuk)) * 4);
+        semu.scale.set(1 + pendar * 0.06, 1 - pendar * 0.08, 1 + pendar * 0.06); // mendarat: badan memipih sedikit
+      } else if (b.gaya === 'sujud') {
+        const q = THREE.MathUtils.smoothstep(w - barisMulai, 0.2, 1.2);
+        semu.rotation.x = q * 0.75;
+        semu.position.y = dasar - q * 0.12;
+      } else semu.position.y = dasar + (Math.sin((w / KETUKAN_BARIS) * Math.PI) + 1) * 0.03; // bernapas bareng
+    }
+    o.g.rotation.y = o.arahBaris + putar;
+    o.tubuh.position.y = semu.position.y - dasar;
+    o.tubuh.rotation.copy(semu.rotation);
+    o.tubuh.scale.copy(semu.scale);
+  }
+
   function animasiLain(t: number, dt: number) {
     const kini = Date.now() / 1000;
+    if (barisan) {
+      const semuaLain = [...lain.values()];
+      semuaLain.forEach((o, i) => gerakBaris(o, i, semuaLain.length, t, dt));
+      return;
+    }
     for (const o of lain.values()) {
       // Siang hari arwah offline sedang menyamar, jadi diam di tempat yang sama untuk semua orang (titik rute di awal blok 6 jam).
       const melangkah = !!o.rute && posisiRute(o.rute, siang ? Math.floor(kini / 21600) * 21600 : kini, o.tujuan) && !siang;
@@ -1174,6 +1267,14 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       didalam: (v, tepi = 0.3) => penghalang.some(o => o.g.visible && o.kotak.clone().expandByScalar(tepi).containsPoint(v)),
       lapang: (x, z, r) => (wilayahDi(x) === 'lapangan' ? lapangan.rintangan : [...rintangan, ...titikSpot]).every(o => Math.hypot(o.x - x, o.z - z) > o.r + r),
       warga: () => [...lain.values()].map(o => o.g),
+      barisan(b) {
+        const ganti = !barisan || !b || barisan.gaya !== b.gaya;
+        if (ganti) barisMulai = detikVideo;
+        if (!b) for (const o of lain.values()) { o.arahBaris = undefined; o.tubuh.rotation.set(0, 0, 0); o.tubuh.scale.setScalar(1); }
+        barisan = b;
+      },
+      waktuVideo(w) { detikVideo = w; },
+      pedagang(jenis, gerak = 'henti') { pedagang.paksa(jenis, gerak); },
       wilayah(w) {
         if (w === wilayahKini) return;
         wilayahKini = w;

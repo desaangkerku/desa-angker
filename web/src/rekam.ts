@@ -8,7 +8,7 @@ import './rekam.css';
 import * as THREE from 'three';
 import desaJson from './data/desa.json';
 import { hariKe, sisaPenggusuran } from './waktu';
-import { createScene, type Tokoh } from './scene';
+import { createScene, type GayaBaris, type Tokoh } from './scene';
 import { buatZonaProyek } from './zonaproyek';
 import type { Desa } from './types';
 import type { Penghuni } from './penghuni';
@@ -62,6 +62,14 @@ export interface Adegan {
   keramat?: KeramatAdegan;
   /** zona proyek Pak Bono: jumlah warga di akhir adegan (pagar mundur pelan selama adegan); makin banyak, makin sempit */
   proyek?: number;
+  /** arwah warga berbaris di alun-alun dan bergerak serempak (lihat GayaBaris); tetap berlaku di adegan berikutnya sampai 'bubar' */
+  barisan?: GayaBaris | 'bubar';
+  /** pedagang yang tampil di adegan ini: berhenti di tepi jalan depan gerbang (lokasi warung) atau lewat di jalan raya */
+  pedagang?: { siapa: 'bakso' | 'sate'; gerak?: 'henti' | 'lewat' };
+  /** jam desa di akhir adegan: langit berubah pelan dari jam adegan sebelumnya (timelapse senja ke malam) */
+  jam?: number;
+  /** jumlah arwah warga mulai adegan ini (0 = desa sepi) */
+  warga?: number;
 }
 
 /**
@@ -404,6 +412,8 @@ export const BIDIK: Record<string, Bidikan & { teks: string }> = {
   ikut: { jarak: [8.4, 7.8], tinggi: [0.8, 0.6], putar: [0, 0], bidik: 'badan', teks: 'kamera mengikuti tokoh yang berjalan atau lari dari samping' },
   bawah: { jarak: [6.2, 5.4], tinggi: [-1.35, -1.4], putar: [0.45, 0.3], bidik: 'kepala', teks: 'dari bawah, tokoh terlihat besar (gagah atau seram)' },
   atas: { jarak: [1.4, 1.2], tinggi: [12, 8.5], putar: [0, 0.7], bidik: 'badan', naik: 0, teks: 'dari atas seperti drone, berputar pelan' },
+  massa: { jarak: [16, 13.5], tinggi: [14, 11], putar: [-0.18, 0.18], bidik: 'pusat', naik: 0.12, teks: 'tinggi dan jauh, kerumunan atau barisan arwah terlihat semua' },
+  drone: { jarak: [3, 2.4], tinggi: [20, 15], putar: [0, 0.6], bidik: 'pusat', naik: 0, teks: 'tinggi sekali dari atas seperti drone, berputar pelan (barisan atau lingkaran arwah)' },
   orbit: { jarak: [7.6, 7], tinggi: [1, 0.6], putar: [-0.8, 0.8], bidik: 'badan', teks: 'kamera memutari tokoh (momen penting)' },
   dorong: { jarak: [13, 5.2], tinggi: [2.2, 0.25], putar: [0.25, 0.1], bidik: 'kepala', teks: 'dari jauh maju pelan sampai dekat ke wajah (membangun ketegangan)' },
   tarik: { jarak: [4.6, 13], tinggi: [0.15, 4.5], putar: [0.1, 0.45], bidik: 'kepala', naik: 0.15, teks: 'dari wajah mundur menjauh, memperlihatkan sekitar (reveal)' },
@@ -435,6 +445,10 @@ function mulai(r: Rencana): number {
   scene.setWaktu(jam);
   scene.setCuaca(r.cuaca ?? 'cerah');
   pasangWarga(r.warga ?? 6);
+  let wargaKini = r.warga ?? 6, jamTerpasang = jam, barisAktif = false;
+  // jam di akhir tiap adegan (adegan tanpa jam = sama dengan sebelumnya)
+  const jamAkhir: number[] = [];
+  r.adegan.forEach((a, j) => jamAkhir.push(a.jam ?? (j ? jamAkhir[j - 1] : jam)));
   const siang = jam >= 9.5 && jam < 15.5;
   // Rencana baru (ada pemain): tokoh utama beradegan; rencana lama: tokoh bergerak sendiri seperti di web
   const beradegan = r.adegan.some(a => a.pemain?.length);
@@ -486,7 +500,13 @@ function mulai(r: Rencana): number {
     if (b.bidik === 'badan') ke.y *= 0.62;
     return ke;
   }
-  const LOKASI_PUSAT = (l: Lokasi) => LOKASI_TABEL[l]?.pusat ?? [0.5, 5.5];
+  const LOKASI_PUSAT = (l: Lokasi): readonly [number, number] => {
+    const L = LOKASI_TABEL[l];
+    if (!L) return [0.5, 5.5];
+    // barisan arwah: bidik tengah-tengah antara Mbah (di depan) dan barisannya
+    if (l === 'barisan') return [L.pusat[0] - Math.sin(L.depan) * 3.3, L.pusat[1] - Math.cos(L.depan) * 3.3];
+    return L.pusat;
+  };
 
   /** Posisi kamera untuk bidikan b pada kemajuan k (0..1) dengan sudut tambahan `putar`. */
   function posisiKamera(b: Bidikan, k: number, sasaran: THREE.Vector3, sudut: number, jarakKali: number, ke: THREE.Vector3) {
@@ -571,7 +591,10 @@ function mulai(r: Rencana): number {
   zonaProyek.setWarga(r.proyek ?? 0);
 
   scene.sutradara((t, dt, kamera, target, tokoh) => {
-    if (t0 === null) t0 = t;
+    if (t0 === null) { // pratinjau saat uji (npm run dev): ?dari=N mulai dari adegan ke-N
+      const dari = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('dari')) || 0 : 0;
+      t0 = t - (awal[Math.min(dari, awal.length - 1)] ?? 0);
+    }
     const w = t - t0;
     let i = awal.findIndex((s, j) => w >= s && w < s + r.adegan[j].detik);
     if (i < 0) i = r.adegan.length - 1;
@@ -581,8 +604,23 @@ function mulai(r: Rencana): number {
     zonaProyek.setWarga(proyekAwal + (proyekAkhir[i] - proyekAwal) * pp);
     const kaget = a.gaya === 'besar' || a.aksi === 'takuti' || a.gerak === 'banting' || a.kamera === 'kaget';
 
+    pemeran.waktuVideo(w);
+    if (a.jam !== undefined) { // langit berganti pelan dari jam adegan sebelumnya
+      const jamDari = jamAkhir[i - 1] ?? jam, mundur = a.jam < jamDari; // mundur = kilas balik: langsung ganti
+      const jamIni = mundur ? a.jam : jamDari + (a.jam - jamDari) * THREE.MathUtils.smoothstep(p, 0, 0.75);
+      if (Math.abs(jamIni - jamTerpasang) > 0.004) { jamTerpasang = jamIni; scene.setWaktu(jamIni); }
+    }
     if (i !== kini) {
       kini = i;
+      if (a.warga !== undefined && a.warga !== wargaKini) { wargaKini = a.warga; pasangWarga(a.warga); }
+      if (a.barisan) barisAktif = a.barisan !== 'bubar';
+      if (a.barisan === 'bubar') pemeran.barisan(null);
+      else if (a.barisan) {
+        const L = LOKASI_TABEL[a.barisan === 'lingkar' ? 'lentera' : 'barisan'];
+        const pusatB = a.barisan === 'lingkar' ? L.pusat : [L.pusat[0] - Math.sin(L.depan) * 4.1, L.pusat[1] - Math.cos(L.depan) * 4.1];
+        pemeran.barisan({ x: pusatB[0], z: pusatB[1], hadap: L.depan, gaya: a.barisan });
+      }
+      pemeran.pedagang(a.gaya === 'akhir' ? null : a.pedagang?.siapa ?? null, a.pedagang?.gerak);
       teksEl.className = [a.gaya === 'besar' ? 'besar' : '', a.gambar && a.gaya !== 'akhir' && !beradegan ? 'ada-gambar' : ''].join(' ').trim();
       teksGerak.isi(a.gaya === 'akhir' ? '' : a.teks ?? '', a.gerak && GERAK.includes(a.gerak) ? a.gerak : 'pantul');
       stiker.isi(a.gaya === 'akhir' ? undefined : a.gambar, beradegan);
@@ -746,7 +784,8 @@ function mulai(r: Rencana): number {
       const garis = new THREE.Line3(cam.pos, bidikTitik), titik = new THREE.Vector3();
       for (const o of pemeran.warga()) {
         garis.closestPointToPoint(o.position, true, titik);
-        o.visible = titik.distanceTo(o.position) > 1.6 && o.position.distanceTo(bidikTitik) > 2.6;
+        // barisan arwah memang sengaja di depan kamera: hanya yang menempel ke kamera yang disembunyikan
+        o.visible = barisAktif ? o.position.distanceTo(cam.pos) > 2.5 : titik.distanceTo(o.position) > 1.6 && o.position.distanceTo(bidikTitik) > 2.6;
       }
     } else {
       const s = SOROT[a.kamera] ?? SOROT.desa, k = halus(p);

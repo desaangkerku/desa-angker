@@ -221,6 +221,7 @@ export function buatPedagangLewat(labelBaru: (el: HTMLElement, tinggi: number, i
     return { arah: 0, pos: ke.copy(v[v.length - 1]) };
   }
   let malam = false, sembunyi = false, aktif: JenisPedagang | null = null;
+  let paksa: { jenis: JenisPedagang; gerak: 'henti' | 'lewat'; mulai: number | null } | null = null;
   const pos = new THREE.Vector3();
   return {
     group,
@@ -230,7 +231,27 @@ export function buatPedagangLewat(labelBaru: (el: HTMLElement, tinggi: number, i
     /** pedagang yang sedang terlihat di desa, atau null */
     aktif: () => aktif,
     pos: () => pos,
+    /** mode rekam video: pedagang ini tampil (berhenti di depan gerbang menghadap kamera, atau lewat di jalan raya) */
+    paksa(jenis: JenisPedagang | null, gerak: 'henti' | 'lewat' = 'henti') {
+      paksa = jenis ? { jenis, gerak, mulai: paksa?.jenis === jenis && paksa.gerak === gerak ? paksa.mulai : null } : null;
+    },
     animate(t: number) {
+      if (paksa) {
+        const pk = paksa;
+        if (pk.mulai === null) pk.mulai = t;
+        aktif = pk.jenis;
+        for (const p of daftar) {
+          p.group.visible = p.jenis === pk.jenis;
+          if (!p.group.visible) continue;
+          const lewat = pk.gerak === 'lewat';
+          if (lewat) p.group.position.copy(lajur(-9 + (t - pk.mulai) * 1.5));
+          else p.group.position.copy(henti);
+          p.group.rotation.y = lewat ? Math.PI / 2 : 0.25;
+          pos.copy(p.group.position);
+          p.animate(t, lewat);
+        }
+        return;
+      }
       const w = t % PUTARAN, jenis: JenisPedagang = malam ? 'sate' : 'bakso';
       aktif = !sembunyi && w < LAMA ? jenis : null;
       for (const p of daftar) {
