@@ -43,6 +43,30 @@ export function buatMusik(rencana, berkas) {
   const rebah = lama => Math.max(1.6, lama - 1.4);
   let sudahTebang = false;
   let batu = Math.min(BATU_MAKS, rencana.keramat ?? 0); // batu keramat yang sudah berdiri
+  // Barisan arwah: kendang dan gong mengikuti ketukan tarian (sama dengan KETUKAN_BARIS di src/scene.ts)
+  const KETUK_BARIS = 60 / 96;
+  let gayaB = null, mulaiB = 0;
+  rencana.adegan.forEach((a, j) => {
+    if (a.barisan === 'bubar') gayaB = null;
+    else if (a.barisan && a.barisan !== gayaB) { gayaB = a.barisan; mulaiB = awal[j]; }
+    if (!gayaB || a.gaya === 'akhir') return;
+    const dari = awal[j], sampai = awal[j] + a.detik - 0.15;
+    for (let k = Math.max(0, Math.ceil((dari - mulaiB) / KETUK_BARIS)); mulaiB + k * KETUK_BARIS < sampai; k++) {
+      const tk = mulaiB + k * KETUK_BARIS;
+      if (gayaB === 'seirama' || gayaB === 'ombak') {
+        bunyi(tk, 0.55, 60, 0.45, 'hentak', 1); // dung: arwah mendarat
+        bunyi(tk + KETUK_BARIS / 2, 0.22, 760, 0.12, 'kayu', k % 2 ? 0.75 : 1.25); // tak di antara lompatan
+        if (k % 8 === 0) bunyi(tk, 2.4, 98, 0.2, 'lonceng', 1); // gong tiap delapan ketuk
+        if (k % 8 === 6) wuss(tk, KETUK_BARIS * 2); // semua berputar
+      } else if (gayaB === 'lingkar') {
+        if (k % 2 === 0) bunyi(tk, 0.7, 70, 0.3, 'hentak', 1);
+        if (k % 8 === 0) bunyi(tk, 2.4, 98, 0.16, 'lonceng', 1);
+      } else if (gayaB === 'datang') {
+        if (k % 2 === 0) { bunyi(tk, 0.4, 55, 0.3, 'hentak', 1); bunyi(tk + 0.22, 0.35, 50, 0.22, 'hentak', 1); } // degup jantung
+      } else if (gayaB === 'sujud' && tk === mulaiB) bunyi(tk + 0.3, 3, 87, 0.28, 'lonceng', 1);
+    }
+  });
+
   rencana.adegan.forEach((a, j) => {
     const main = (siapa, aksi) => a.gaya !== 'akhir' && (a.pemain ?? []).some(p => p.siapa === siapa && p.aksi === aksi);
     if (main('mbah', 'panggil')) PUKUL.forEach(d => bunyi(awal[j] + d, 0.5, 640, 0.32, 'kayu', 1.1));
