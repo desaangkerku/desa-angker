@@ -51,6 +51,10 @@ export interface KartuArwah {
   poin: number;
   /** id hantu (lihat hantu.ts), null sampai dipilih di level 3 */
   wujud: string | null;
+  /** kapan terakhir ganti wujud (ISO); kosong = belum pernah ganti */
+  wujudDiganti?: string | null;
+  /** aksesoris Pasar Ghaib yang dipakai */
+  pakai?: { kepala: string | null; sekitar: string | null };
   checkinTerakhir: string | null;
   /** hari berturut-turut check-in */
   beruntun: number;

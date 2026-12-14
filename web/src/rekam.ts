@@ -12,12 +12,13 @@ import { createScene, type GayaBaris, type Tokoh } from './scene';
 import { buatZonaProyek } from './zonaproyek';
 import type { Desa } from './types';
 import type { Penghuni } from './penghuni';
-import { HANTU, type HantuId } from './hantu';
+import { HANTU, hariIni, type HantuId } from './hantu';
 import { svgGambar, LABEL_DALAM, GAMBAR_BERGETAR } from './rekam-gambar';
 import { acaraKini } from './acara';
 import { BULUH, DANAU } from './alam';
 import type { JenisCuaca } from './cuaca';
-import { buatPanggung, LOKASI, type KeramatAdegan, type Lokasi, type Pemain, type Siapa } from './panggung';
+import { pasangPasar } from './pasar';
+import { buatPanggung, aturTempatUmpet, LOKASI, type KeramatAdegan, type Lokasi, type Pemain, type Siapa } from './panggung';
 import { EfekLayar, LayarHP, DeretHantu, lengkapiEfek, pasangSampul, type Transisi, type Efek, type Zoom, type Layar } from './rekam-efek';
 
 export interface Adegan {
@@ -91,6 +92,8 @@ export interface Rencana {
   keramat?: number;
   /** jumlah warga untuk luas zona proyek di awal video (bawaan 0 = zona penuh) */
   proyek?: number;
+  /** tanggal WIB (YYYY-MM-DD) untuk lokasi "umpet" (tempat Ocong ngumpet); bawaan hari ini */
+  tanggal?: string;
   /** cuaca di video (bawaan cerah supaya tokoh jelas): cerah, mendung, hujan, salju, hujansalju */
   cuaca?: JenisCuaca;
   adegan: Adegan[];
@@ -454,6 +457,11 @@ function mulai(r: Rencana): number {
   const beradegan = r.adegan.some(a => a.pemain?.length);
   const pemeran = scene.pemeran();
   if (DEBUG) Object.assign(window, { pemeran, kameraDbg: () => ({ pos: cam.pos.clone(), lihat: cam.lihat.clone() }) });
+  aturTempatUmpet(r.tanggal ?? hariIni(), scene.rintangan().rintangan);
+  if (r.adegan.some(a => a.lokasi === 'pasar')) { // Pasar Ghaib buka di Lapangan Gentayangan sepanjang video
+    pasangPasar(scene, () => {}).paksa(true);
+    scene.setAcaraLapangan({ jalan: { judul: 'Pasar Ghaib', jenis: 'pasar', mulai: '2000-01-01T18:00:00+07:00', selesai: '2999-01-01T00:00:00+07:00' }, nanti: null });
+  }
   const panggung = beradegan ? buatPanggung(pemeran, scene.rintangan()) : null;
   if (panggung && r.keramat) panggung.mulaiBatu(r.keramat);
   pemeran.kendali(beradegan);

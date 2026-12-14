@@ -37,6 +37,9 @@ export const AMBANG = {
   senior: 300,
 };
 
+/** Ganti wujud setelah punya wujud: bayar poin, sisa poin tetap minimal AMBANG.pilihWujud, dan ada jeda (sama dengan pilih_wujud di server). */
+export const GANTI_WUJUD = { biaya: 25, jedaHari: 7 } as const;
+
 export interface Level {
   nomor: 1 | 2 | 3 | 4;
   nama: string;

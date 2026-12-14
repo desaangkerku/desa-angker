@@ -3,7 +3,7 @@ import './style.css';
 import desaJson from './data/desa.json';
 import { createScene } from './scene';
 import type { Desa, KartuArwah } from './types';
-import { AMBANG, HANTU, POIN, hantuById, hariIni, levelOf } from './hantu';
+import { AMBANG, GANTI_WUJUD, HANTU, POIN, hantuById, hariIni, levelOf } from './hantu';
 import { suasana } from './langit';
 import { suara } from './suara';
 import { pasangDaring } from './daring';
@@ -19,7 +19,12 @@ import { fotoHantu } from './foto';
 import { IKON } from './ikon';
 import { pasangRumahWarga } from './rumahwarga';
 import { pasangEnergi } from './energi';
-import { MODE, ENERGI, daftarRumah, ambilKartu, ambilStatistik, buatKartu, checkin, bacaObrolan, hapusKartuLokal, kirimObrolan, memanggilOcong, panggilOcong, lihatArwah, lihatUndangan, pakaiUndangan, pilihWujud, ubahStatus, type Identitas, type Pesan, type Statistik, type Undangan } from './db';
+import { pasangPetakUmpet, ocongNgumpet } from './petakumpet';
+import { pasangPasar, PUSAT_PASAR } from './pasar';
+import { KATALOG, PASAR, barangById, jadwalPasar, pasarBuka, pasarBerikutnya, type Slot } from './aksesori';
+import { GAPURA } from './tataletak';
+import { gambarAksesori } from './pratinjau';
+import { MODE, ENERGI, PETAK_UMPET, daftarRumah, ambilKartu, ambilStatistik, buatKartu, checkin, bacaObrolan, hapusKartuLokal, kirimObrolan, memanggilOcong, panggilOcong, lihatArwah, lihatUndangan, pakaiUndangan, pilihWujud, ubahStatus, isiPasar, beliAksesori, pakaiAksesori, type IsiPasar, type Identitas, type Pesan, type Statistik, type Undangan } from './db';
 
 const desa = { ...(desaJson as Desa), day: hariKe(), hariMenujuPenggusuran: sisaPenggusuran() }; // Day naik sendiri tiap tengah malam WIB
 
@@ -116,7 +121,7 @@ scene.onGeser(() => (petaTips.hidden = true));
 setTimeout(() => (petaTips.hidden = true), 12_000);
 
 /** Acara Lapangan Gentayangan dari desa.json: yang sedang berlangsung dan yang berikutnya. */
-function acaraLap() { return acaraLapangan(desa.lapangan?.acara); }
+function acaraLap() { return acaraLapangan([...(desa.lapangan?.acara ?? []), ...(import.meta.env.DEV && /[?&]demo=(pasar|belanja)\b/.test(location.search) ? [{ judul: 'Pasar Ghaib', jenis: 'pasar', mulai: '2000-01-01T18:00:00+07:00', selesai: '2999-01-01T00:00:00+07:00' }] : jadwalPasar())]); }
 
 // Desa mengikuti jam WIB
 let acaraLapTerakhir = '-';
@@ -128,7 +133,7 @@ function perbaruiWaktu() {
   const acara = acaraKini(jam);
   scene.setAcara(acara);
   const lap = acaraLap();
-  const kunciLap = `${lap.jalan?.judul ?? ''}|${lap.nanti?.judul ?? ''}`;
+  const kunciLap = `${lap.jalan?.judul ?? ''}|${lap.nanti?.judul ?? ''}|${lap.nanti?.mulai ?? ''}`;
   if (kunciLap !== acaraLapTerakhir) { acaraLapTerakhir = kunciLap; scene.setAcaraLapangan(lap); }
   const teks = acara.kabar ?? (lap.jalan ? `Lagi ada acara di Lapangan Gentayangan: ${lap.jalan.judul}. Masuk lewat Gapura Gaib!` : fase.kabar);
   if (kabar.textContent !== teks) kabar.textContent = teks;
@@ -235,7 +240,39 @@ energi.onAmbil(h => {
   tampilkanArwah(kartu);
   if (kartuTerbuka()) renderKartu();
 });
-if (import.meta.env.DEV) Object.assign(window, { __rumah: rumahWarga, __scene: scene });
+// Event harian Petak Umpet Ocong (19.00–23.00 WIB)
+const pitaUmpet = document.createElement('button');
+pitaUmpet.className = 'pita-umpet';
+pitaUmpet.hidden = true;
+document.body.append(pitaUmpet);
+const petakUmpet = pasangPetakUmpet(scene, teks => scene.ucap('saya', teks), pitaUmpet, () => {
+  const t = petakUmpet.tempat();
+  scene.fokusKe(t.x + (Math.random() - 0.5) * 16, t.z + (Math.random() - 0.5) * 16); // cuma ke sekitarnya, bukan ke Ocong-nya
+});
+petakUmpet.onKetemu(h => {
+  if (!kartu) return;
+  kartu = { ...kartu, poin: h.poin };
+  tampilkanArwah(kartu);
+  if (kartuTerbuka()) renderKartu();
+});
+// Pasar Ghaib: malam Selasa, malam Jumat, malam Sabtu (Senin, Kamis, Jumat 18.00–24.00 WIB) di utara alun-alun
+const pasar = pasangPasar(scene, () => openTab('pasar'));
+const pitaPasar = document.createElement('button');
+pitaPasar.className = 'pita-umpet pita-pasar';
+pitaPasar.hidden = true;
+pitaPasar.addEventListener('click', () => {
+  if (scene.wilayah() === 'lapangan') openTab('pasar');
+  else scene.fokusKe(GAPURA.x, GAPURA.z, true); // tunjukkan Gapura Gaib
+});
+document.body.append(pitaPasar);
+const aturPitaPasar = () => {
+  pitaPasar.hidden = !(DEMO === 'pasar' || pasarBuka());
+  pitaPasar.textContent = scene.wilayah() === 'lapangan' ? '🏮 Pasar Ghaib buka! Ketuk untuk belanja' : '🏮 Pasar Ghaib buka di Lapangan Gentayangan · lewat Gapura Gaib';
+};
+aturPitaPasar();
+setInterval(aturPitaPasar, 30_000);
+scene.onWilayah(aturPitaPasar);
+if (import.meta.env.DEV) Object.assign(window, { __rumah: rumahWarga, __scene: scene, __umpet: petakUmpet, __pasar: pasar });
 const bolehEnergi = (k: KartuArwah | null) => !!k && !k.ditolak && (MODE === 'lokal' || k.terverifikasi);
 
 const tampilkanArwah = (k: KartuArwah) => {
@@ -243,7 +280,7 @@ const tampilkanArwah = (k: KartuArwah) => {
   const level = levelOf(k).nomor >= 2 ? 2 : 1; // hanya menentukan tampilan selama belum punya wujud
   daring.setWujud(h?.id ?? null, level, k.id);
   penghuni.setSaya(k.id ?? null);
-  scene.addArwah(h ? `${k.namaArwah} · ${h.nama}` : k.namaArwah, h?.id, level, k.status);
+  scene.addArwah(h ? `${k.namaArwah} · ${h.nama}` : k.namaArwah, h?.id, level, k.status, k.pakai ?? null);
 };
 
 // Kartu milik perangkat ini + angka langsung dari database (kalau tersambung).
@@ -277,6 +314,7 @@ window.addEventListener('hashchange', () => { if (location.hash.startsWith('#und
     if (k) tampilkanArwah(k);
     else scene.addArwah('Kamu (tamu)');
     energi.setKartu(bolehEnergi(k));
+    petakUmpet.setKartu(bolehEnergi(k));
     void muatRumah();
   })
   .catch(() => { scene.addArwah('Kamu (tamu)'); void muatRumah(); })
@@ -320,7 +358,7 @@ async function segarkanKartu() {
   const baru = await ambilKartu().catch(() => null);
   if (!baru || kartu !== lama || JSON.stringify(baru) === JSON.stringify(lama)) return; // check-in yang baru selesai tidak tertimpa data lama
   kartu = baru;
-  if (baru.status !== lama.status || baru.wujud !== lama.wujud || levelOf(baru).nomor !== levelOf(lama).nomor) tampilkanArwah(baru);
+  if (baru.status !== lama.status || baru.wujud !== lama.wujud || JSON.stringify(baru.pakai) !== JSON.stringify(lama.pakai) || levelOf(baru).nomor !== levelOf(lama).nomor) tampilkanArwah(baru);
   if (baru.terverifikasi !== lama.terverifikasi || baru.ditolak !== lama.ditolak) muatStatistik();
   if (kartuTerbuka() && document.activeElement?.id !== 'status-teks') renderKartu(); // jangan menghapus status yang sedang diketik
 }
@@ -332,6 +370,7 @@ const renderers: Record<string, () => void> = {
   kabar: renderKabar,
   kartu: renderKartu,
   blok: renderBlok,
+  pasar: renderPasar,
 };
 
 document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach(btn => {
@@ -341,7 +380,9 @@ document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach(btn => {
 document.getElementById('sheet-tutup')!.addEventListener('click', () => openTab('peta'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) openTab('peta'); });
 
+let tabAktif = 'peta';
 function openTab(tab: string) {
+  tabAktif = tab;
   document.querySelectorAll('.tabs button').forEach(b =>
     b.classList.toggle('is-active', (b as HTMLElement).dataset.tab === tab),
   );
@@ -906,7 +947,9 @@ function progresHtml(k: KartuArwah) {
     </section>
     ${rumahHtml(k)}
     ${energiHtml()}
-    ${bisaPilih ? pilihWujudHtml() : k.wujud ? '' : intipWujudHtml(k)}
+    ${petakUmpetHtml()}
+    ${aksesoriHtml(k)}
+    ${bisaPilih ? pilihWujudHtml() : k.wujud ? gantiWujudHtml(k) : intipWujudHtml(k)}
     <section class="cara-poin">
       <h3 class="section-title">Cara dapat Poin Seram</h3>
       <ul class="plain">
@@ -914,7 +957,7 @@ function progresHtml(k: KartuArwah) {
         <li>Kumpulkan bola energi di peta: bisa +1 sampai +30, tapi awas bola kutukan yang mengurangi poin</li>
         <li>Share kartu ke Story dan tag @${esc(desa.handle)}: +${POIN.story}, sekali sehari</li>
         <li>Komen kamu terpilih dipasang di desa: bonus dari Juru Kunci</li>
-        <li>Ikut event Kumpul Malam Jumat: segera</li>
+        <li>Temukan Ocong yang ngumpet tiap malam 19.00–23.00 WIB: +30 / +20 / +15 untuk 3 penemu pertama, +5 untuk yang lain</li>
         <li>Ajak teman pindah ke desa: segera</li>
       </ul>
     </section>`;
@@ -930,6 +973,26 @@ function rumahHtml(k: KartuArwah) {
     <p><strong>${esc(letak.alamat)}</strong></p>
     <p class="muted small">Malam hari rumahnya bercahaya hijau. Siang hari cuma kelihatan tanda keramat, biar manusia nggak curiga.</p>
     <button class="btn-ghost" id="lihat-rumah">Lihat rumahku di peta</button></section>`;
+}
+
+function petakUmpetHtml() {
+  const d = petakUmpet.penemu(), aktif = ocongNgumpet();
+  return `<section class="petak-umpet"><h3 class="section-title">🙈 Petak Umpet Ocong</h3>
+    <p class="muted small">Tiap malam jam ${PETAK_UMPET.mulai}.00–${PETAK_UMPET.selesai}.00 WIB Ocong ngumpet di balik pohon atau rumah. Tekan <b>Jalan</b> di peta, cari dia, lalu sentuh.
+    Penemu ke-1 dapat +${PETAK_UMPET.hadiah[0]}, ke-2 +${PETAK_UMPET.hadiah[1]}, ke-3 +${PETAK_UMPET.hadiah[2]}, yang lain +${PETAK_UMPET.lainnya}.</p>
+    ${aktif ? `<p class="small">Malam ini dia ngumpet di sekitar <strong>${esc(petakUmpet.tempat().petunjuk)}</strong>.</p>` : ''}
+    ${d?.saya ? `<p class="small">✅ Kamu penemu ke-${d.saya} malam ini.</p>` : ''}
+    ${d?.penemu.length ? `<p class="small">Sudah ketemu ${fmt.format(d.total)} arwah:</p><ol class="small">${d.penemu.map(p => `<li>${esc(p.nama)}</li>`).join('')}</ol>` : aktif ? '<p class="small muted">Belum ada yang menemukan. Jadilah yang pertama!</p>' : ''}
+  </section>`;
+}
+
+function aksesoriHtml(k: KartuArwah) {
+  const pakai = [k.pakai?.kepala, k.pakai?.sekitar].map(barangById).filter(b => !!b);
+  const n = pasarBerikutnya();
+  return `<section class="aksesori-info"><h3 class="section-title">🏮 Aksesoris arwah</h3>
+    <p class="muted small">Pasar Ghaib buka tiap ${PASAR.nama.join(', ')} jam ${PASAR.mulai}.00–24.00 WIB di Lapangan Gentayangan (lewat Gapura Gaib, khusus arwah berwujud hantu). Topi, mahkota, lentera, kelelawar… dibeli pakai poin, dan semua penghuni bisa melihatnya di arwahmu.</p>
+    <p class="small">${pakai.length ? `Sedang dipakai: <strong>${pakai.map(b => `${b.emoji} ${esc(b.nama)}`).join(' + ')}</strong>` : 'Belum pakai aksesoris.'}</p>
+    <button class="btn-ghost" id="ke-pasar">${pasarBuka() ? '🏮 Pasar sedang buka · Belanja sekarang' : `Lemari aksesoris · pasar buka ${n.selisih === 0 ? 'malam ini' : n.nama}`}</button></section>`;
 }
 
 function energiHtml() {
@@ -958,11 +1021,32 @@ function intipWujudHtml(k: KartuArwah) {
     </section>`;
 }
 
+/** Sudah punya wujud: boleh ganti dengan bayar poin, seminggu sekali. */
+function gantiWujudHtml(k: KartuArwah) {
+  const sisaJeda = k.wujudDiganti ? GANTI_WUJUD.jedaHari * 86_400_000 - (Date.now() - Date.parse(k.wujudDiganti)) : 0;
+  const kurang = AMBANG.pilihWujud + GANTI_WUJUD.biaya - k.poin;
+  const alasan = sisaJeda > 0 ? `Bisa ganti lagi ${Math.ceil(sisaJeda / 86_400_000)} hari lagi.`
+    : kurang > 0 ? `Poinmu kurang ${fmt.format(kurang)} lagi (sisa poin setelah bayar harus tetap ${AMBANG.pilihWujud}).` : '';
+  return `
+    <details class="pilih-wujud ganti-wujud">
+      <summary>🔄 Bosan jadi ${esc(hantuById(k.wujud)?.nama ?? 'hantu ini')}? Ganti wujud (${GANTI_WUJUD.biaya} poin)</summary>
+      <p class="muted small">Bayar ${GANTI_WUJUD.biaya} Poin Seram, lalu tunggu ${GANTI_WUJUD.jedaHari} hari sebelum bisa ganti lagi.${alasan ? ` <b>${alasan}</b>` : ''}</p>
+      <div class="wujud-grid">
+        ${HANTU.filter(h => h.id !== k.wujud).map(h => `
+          <button class="wujud" data-wujud="${h.id}" style="--warna:${h.warna}" ${alasan ? 'disabled' : ''}>
+            ${fotoHantu(h.id) ? `<img class="wujud-foto" src="${fotoHantu(h.id)}" alt="">` : '<span class="wujud-dot"></span>'}
+            <strong>${esc(h.nama)}</strong>
+            <span class="small">${esc(h.kemampuan)}</span>
+          </button>`).join('')}
+      </div>
+    </details>`;
+}
+
 function pilihWujudHtml() {
   return `
     <section class="pilih-wujud">
       <h3>Saatnya pilih wujud hantu</h3>
-      <p class="muted small">Pilihan ini permanen. Wujudmu menentukan pasukan dan perannya di cerita.</p>
+      <p class="muted small">Wujudmu menentukan pasukan dan perannya di cerita. Nanti masih bisa diganti dengan ${GANTI_WUJUD.biaya} poin.</p>
       <div class="wujud-grid">
         ${HANTU.map(h => `
           <button class="wujud" data-wujud="${h.id}" style="--warna:${h.warna}">
@@ -976,6 +1060,7 @@ function pilihWujudHtml() {
 }
 
 function pasangAksiProgres(k: KartuArwah) {
+  document.getElementById('ke-pasar')?.addEventListener('click', () => openTab('pasar'));
   document.getElementById('lihat-rumah')?.addEventListener('click', () => {
     const id = idRumahSaya(), letak = id ? rumahWarga.letak(id) : null;
     if (!letak) return;
@@ -1003,8 +1088,9 @@ function pasangAksiProgres(k: KartuArwah) {
   sheetBody.querySelectorAll<HTMLButtonElement>('.wujud').forEach(b =>
     b.addEventListener('click', async () => {
       const h = hantuById(b.dataset.wujud);
-      if (!h || k.wujud) return;
-      if (!confirm(`Jadi ${h.nama}? Pilihan ini tidak bisa diganti.`)) return;
+      if (!h || h.id === k.wujud) return;
+      if (!confirm(k.wujud ? `Ganti jadi ${h.nama}? Poinmu dipotong ${GANTI_WUJUD.biaya}, dan baru bisa ganti lagi ${GANTI_WUJUD.jedaHari} hari lagi.`
+        : `Jadi ${h.nama}? Nanti kalau mau ganti, bayar ${GANTI_WUJUD.biaya} poin.`)) return;
       try {
         kartu = await pilihWujud(h.id);
         tampilkanArwah(kartu);
@@ -1072,10 +1158,88 @@ function renderBlok() {
   document.getElementById('ke-kartu')!.addEventListener('click', () => openTab('kartu'));
 }
 
+// ---------- Pasar Ghaib ----------
+let isiPasarTerakhir: IsiPasar | null = null;
+async function renderPasar() {
+  const n = pasarBerikutnya();
+  const jadwal = `Buka tiap <b>${PASAR.nama.join(', ')}</b> (Senin, Kamis, Jumat) jam ${PASAR.mulai}.00–24.00 WIB di <b>Lapangan Gentayangan</b>, masuk lewat Gapura Gaib. Khusus arwah yang sudah berwujud hantu. Dagangannya ganti tiap malam pasar.`;
+  if (!isiPasarTerakhir) sheetBody.innerHTML = `<h2>🏮 Pasar Ghaib</h2><p class="muted">Pedagang gaib sedang menata lapak…</p>`;
+  const d = DEMO ? pasarDemo() : await isiPasar();
+  if (tabAktif !== 'pasar') return; // pengunjung sudah pindah halaman
+  if (!d) { sheetBody.innerHTML = `<h2>🏮 Pasar Ghaib</h2><p class="muted">Pasar tidak bisa dibuka sekarang. Coba lagi sebentar.</p>`; return; }
+  isiPasarTerakhir = d;
+  pasar.isiMeja(d.stok);
+  const sah = bolehEnergi(kartu), hantu = !!hantuById(kartu?.wujud), diPasar = scene.wilayah() === 'lapangan';
+  const tombol = (b: { id: string; harga: number }) => {
+    if (d.milik.includes(b.id)) return `<button class="btn-ghost" disabled>Sudah punya</button>`;
+    if (!d.buka || !sah || !hantu || !diPasar) return `<button class="btn-ghost" disabled>${b.harga} poin</button>`;
+    return `<button class="btn" data-beli="${esc(b.id)}" ${d.bisa !== null && d.bisa < b.harga ? 'disabled' : ''}>Beli · ${b.harga} poin</button>`;
+  };
+  const kartuBarang = (id: string, isi: string) => { const b = barangById(id); return b ? `<li class="barang"><span class="emoji gambar-3d" data-gambar="${esc(b.id)}">${b.emoji}</span><div><strong>${esc(b.nama)}</strong><small>${esc(b.ket)}</small></div>${isi}</li>` : ''; };
+  const lemari = (slot: Slot) => d.milik.map(barangById).filter(b => b?.slot === slot).map(b => {
+    const dipakai = d.pakai?.[slot] === b!.id;
+    return kartuBarang(b!.id, `<button class="${dipakai ? 'btn' : 'btn-ghost'}" data-pakai="${slot}" data-id="${dipakai ? '' : esc(b!.id)}">${dipakai ? 'Lepas' : 'Pakai'}</button>`);
+  }).join('');
+  sheetBody.innerHTML = `<div class="pasar">
+    <h2>🏮 Pasar Ghaib</h2>
+    <p class="chip ${d.buka ? 'buka' : ''}">${d.buka ? 'BUKA sampai 24.00 WIB' : `Tutup · buka lagi ${n.selisih === 0 ? 'malam ini jam 18.00' : n.nama}`}</p>
+    <p class="muted small">${jadwal}</p>
+    ${!kartu ? '<p class="small">Bikin Kartu Arwah dulu supaya bisa belanja. Caranya: komen <b>ARWAH</b> di video terbaru @desa_angker.ku.</p>'
+      : !sah ? '<p class="small">Belanja di pasar bisa setelah kartumu terverifikasi.</p>'
+      : !hantu ? `<p class="small">Pasar Ghaib khusus arwah yang sudah berwujud hantu. Kumpulkan ${AMBANG.pilihWujud} Poin Seram lalu pilih wujudmu dulu.</p>`
+      : d.buka && !diPasar ? '<p class="small">Pasarnya di Lapangan Gentayangan. Tekan <b>Jalan</b>, masuk lewat <b>Gapura Gaib</b>, lalu ketuk papan Pasar Ghaib.</p>'
+      : `<p class="small">Poin yang bisa dibelanjakan: <strong>${fmt.format(d.bisa ?? 0)}</strong> <span class="muted">(belanja tidak akan membuat levelmu turun)</span></p>`}
+    <h3 class="section-title">${d.buka ? 'Dagangan malam ini' : 'Dagangan berikutnya menunggu malam pasar'}</h3>
+    ${d.buka ? `<ul class="plain daftar-barang">${d.stok.map(b => kartuBarang(b.id, tombol(b))).join('')}</ul>` : `<p class="muted small">Semua barang: ${KATALOG.map(b => `${b.emoji} ${esc(b.nama)} (${b.harga})`).join(' · ')}</p>`}
+    <p class="error" id="pasar-error" hidden></p>
+    ${d.milik.length ? `<h3 class="section-title">Lemari aksesorismu</h3><p class="muted small">Boleh pakai satu di kepala dan satu di sekitar badan. Ganti-ganti kapan saja, gratis.</p>
+      <ul class="plain daftar-barang">${lemari('kepala')}${lemari('sekitar')}</ul>` : ''}
+  </div>`;
+  // gambar 3D tiap barang (satu per bingkai supaya halaman tidak tersendat)
+  const antre = [...sheetBody.querySelectorAll<HTMLElement>('[data-gambar]')];
+  const lukis = () => {
+    const el = antre.shift();
+    if (!el) return;
+    const url = gambarAksesori(el.dataset.gambar!);
+    if (url) el.innerHTML = `<img src="${url}" alt="" width="64" height="64">`;
+    requestAnimationFrame(lukis);
+  };
+  requestAnimationFrame(lukis);
+  const err = document.getElementById('pasar-error')!;
+  const gagal = (e: unknown) => { err.textContent = (e as Error).message; err.hidden = false; };
+  sheetBody.querySelectorAll<HTMLButtonElement>('[data-beli]').forEach(btn => btn.addEventListener('click', async () => {
+    const b = barangById(btn.dataset.beli)!;
+    if (!confirm(`Beli ${b.nama} seharga ${b.harga} poin? Langsung dipakai di arwahmu.`)) return;
+    btn.disabled = true;
+    try {
+      const h = DEMO ? { poin: (kartu?.poin ?? 0) - b.harga, kepala: b.slot === 'kepala' ? b.id : kartu?.pakai?.kepala ?? null, sekitar: b.slot === 'sekitar' ? b.id : kartu?.pakai?.sekitar ?? null } : await beliAksesori(b.id);
+      if (kartu) { kartu = { ...kartu, poin: h.poin, pakai: { kepala: h.kepala, sekitar: h.sekitar } }; tampilkanArwah(kartu); }
+      scene.ucap('saya', `${b.emoji} ${b.nama} baru! Cocok nggak? 😎`);
+      isiPasarTerakhir = null;
+      void renderPasar();
+    } catch (e) { btn.disabled = false; gagal(e); }
+  }));
+  sheetBody.querySelectorAll<HTMLButtonElement>('[data-pakai]').forEach(btn => btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      const slot = btn.dataset.pakai as Slot, p = await pakaiAksesori(slot, btn.dataset.id || null);
+      if (kartu) { kartu = { ...kartu, pakai: p }; tampilkanArwah(kartu); }
+      isiPasarTerakhir = null;
+      void renderPasar();
+    } catch (e) { btn.disabled = false; gagal(e); }
+  }));
+}
+function pasarDemo(): IsiPasar {
+  const stok = KATALOG.filter(b => ['caping', 'blangkon', 'mahkota', 'kunang', 'lentera', 'kelelawar'].includes(b.id));
+  return { buka: true, stok, milik: kartu?.pakai?.kepala ? [kartu.pakai.kepala, kartu.pakai.sekitar ?? ''].filter(Boolean) : [], pakai: kartu?.pakai ?? null, bisa: kartu ? kartu.poin - levelOf(kartu).dari : null };
+}
+
 // ---------- Mode demo untuk tangkapan layar video ----------
 function kartuDemo(): KartuArwah {
-  return { id: 'demo', nomor: 'DA-482913', username: 'kamu', namaArwah: 'Arwah Kamu', blok: 'rawa', dibuat: hariIni(), poin: 64, wujud: null,
-    checkinTerakhir: null, beruntun: 3, terverifikasi: true, ditolak: false, status: null, rumah: 7 };
+  const ganti = DEMO === 'gantiwujud' || DEMO === 'belanja' || DEMO === 'aksesori';
+  return { id: 'demo', nomor: 'DA-482913', username: 'kamu', namaArwah: 'Arwah Kamu', blok: 'rawa', dibuat: hariIni(), poin: ganti ? 142 : 64, wujud: ganti ? 'pocong' : null,
+    checkinTerakhir: null, beruntun: 3, terverifikasi: true, ditolak: false, status: null, rumah: 7,
+    pakai: DEMO === 'aksesori' ? { kepala: 'mahkota', sekitar: 'kelelawar' } : { kepala: null, sekitar: null } };
 }
 function rumahDemo() {
   const nama = ['Kunti Manis', 'Tuyul Ceria', 'Pocong Galau', 'Si Kabut', 'Mbak Melati', 'Ki Sanak', 'Arwah Rindu', 'Genderu Wowo', 'Bola Api', 'Jelang Kung'];
@@ -1088,14 +1252,38 @@ async function jalankanDemo(halaman: string) {
   const tunggu = (ms: number) => new Promise(r => setTimeout(r, ms));
   await tunggu(400);
   lipatPapan(true);
-  if (halaman === 'kartu' || halaman === 'wujud') {
+  if (halaman === 'kartu' || halaman === 'wujud' || halaman === 'gantiwujud') {
     openTab('kartu');
     await tunggu(300);
     if (halaman === 'wujud') document.querySelector('.pilih-wujud')?.scrollIntoView({ block: 'start' });
+    if (halaman === 'gantiwujud') { const g = document.querySelector('.ganti-wujud'); g?.setAttribute('open', ''); g?.scrollIntoView({ block: 'start' }); }
   } else if (halaman === 'rumah') {
     aturLabel(false);
     const l = rumahWarga.letak('demo');
     if (l) scene.fokusKe(l.x, l.z, true);
+  } else if (halaman === 'petakumpet' || halaman === 'ketemu') {
+    petakUmpet.paksa(true);
+    await tunggu(400);
+    if (halaman === 'petakumpet') { const t = petakUmpet.tempat(); scene.fokusKe(t.x, t.z, true); }
+    else { // Ocong ketahuan tepat di samping arwah pengunjung
+      const p = scene.posisi();
+      scene.umpetOcong({ x: p.x + 2.8, z: p.z + 0.4, hadap: 0 }, true);
+      scene.fokusKe(p.x + 1.4, p.z + 0.2, true);
+      await tunggu(1200);
+      scene.ucap('ocong', 'YAAAH KETAHUAN! 😭');
+      scene.ucap('saya', 'Penemu ke-1! +30 poin 🏆');
+    }
+  } else if (halaman === 'pasar' || halaman === 'belanja' || halaman === 'aksesori') {
+    pasar.paksa(true);
+    if (halaman !== 'aksesori') { scene.pindahWilayah('lapangan'); await tunggu(600); }
+    if (halaman === 'belanja') openTab('pasar');
+    else if (halaman === 'pasar') { const k = scene.kameraKini(); k.pos.set(PUSAT_PASAR.x, 4.2, PUSAT_PASAR.z + 9); k.lihat.set(PUSAT_PASAR.x, 1.4, PUSAT_PASAR.z - 0.6); }
+    else {
+      const p = scene.posisi();
+      scene.fokusKe(p.x, p.z, true);
+      await tunggu(1200);
+      scene.ucap('saya', 'Mahkota baru, kelelawar baru 😎');
+    }
   } else if (halaman === 'energi') {
     const p = energi.pamer();
     scene.fokusKe(p.x, p.z, true);

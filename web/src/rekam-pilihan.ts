@@ -43,6 +43,12 @@ export const LAYAR = {
   energi: { teks: 'arwah mengambil bola energi bercahaya di peta, poin bertambah', fokus: [0.5, 0.5], ketuk: [0.55, 0.5] },
   wujud: { teks: 'daftar 6 wujud hantu yang bisa dipilih saat Poin Seram cukup (80 poin)', fokus: [0.5, 0.42], ketuk: [0.3, 0.42] },
   jalan: { teks: 'tombol Jalan untuk keliling desa dengan arwahmu', fokus: [0.82, 0.86], ketuk: [0.86, 0.89] },
+  petakumpet: { teks: 'Petak Umpet Ocong di peta: Ocong jongkok ngumpet di balik pohon, pita petunjuk "Ocong ngumpet dekat ..." di bawah', fokus: [0.5, 0.5], ketuk: [0.5, 0.79] },
+  ketemu: { teks: 'Ocong ketahuan di peta: Ocong melompat kesal "YAAAH KETAHUAN!", arwah dapat "Penemu ke-1! +30 poin"', fokus: [0.5, 0.45], ketuk: [0.5, 0.5] },
+  gantiwujud: { teks: 'tab Kartu: pilihan ganti wujud hantu (bayar 25 poin, seminggu sekali)', fokus: [0.5, 0.45], ketuk: [0.3, 0.5] },
+  pasar: { teks: 'Pasar Ghaib di Lapangan Gentayangan: dua lapak berlampion (Tuyul Juragan, Mbak Kunti), spanduk panggung Pasar Ghaib, pita "Pasar Ghaib buka!"', fokus: [0.5, 0.42], ketuk: [0.5, 0.3] },
+  belanja: { teks: 'halaman belanja Pasar Ghaib: daftar aksesoris malam ini dengan harga poin dan tombol Beli', fokus: [0.5, 0.45], ketuk: [0.86, 0.5] },
+  aksesori: { teks: 'arwah Pocong di peta memakai Mahkota Kertas Emas dengan Kelelawar Peliharaan terbang di sekitarnya', fokus: [0.5, 0.45], ketuk: [0.5, 0.5] },
 } as const;
 export type Layar = keyof typeof LAYAR;
 

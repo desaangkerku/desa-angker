@@ -26,6 +26,7 @@ import { buatHujan, buatPengaturCuaca, cuacaKini, type JenisCuaca } from './cuac
 import { buatSamaran, samaranOcong, type Samaran } from './samaran';
 import { pasangTakut } from './takut';
 import { faseDari } from './waktu';
+import { buatAksesori, barangById, type Pakai } from './aksesori';
 import { buatHantu, buatMbahKunci, buatOcong, buatPakBono, GAYA_JALAN, type ModelBono, type ModelHantu, type Sendi } from './hantu3d';
 
 const COL = {
@@ -51,7 +52,7 @@ export interface DesaScene {
   /** dipanggil saat pengunjung mulai menggerakkan kamera */
   onGeser: (cb: () => void) => void;
   /** wujud kosong = belum memilih, tampil sebagai roh kabut sesuai level */
-  addArwah: (label: string, wujud?: HantuId | null, level?: 1 | 2, status?: string | null) => void;
+  addArwah: (label: string, wujud?: HantuId | null, level?: 1 | 2, status?: string | null, pakai?: Pakai | null) => void;
   /** jam WIB desimal: mengatur langit, cahaya, dan siapa yang muncul */
   setWaktu: (jam: number) => void;
   /** paksa cuaca (mode rekam video); null = ikut jadwal cuaca desa */
@@ -107,6 +108,9 @@ export interface DesaScene {
   babat: (titik: { x: number; z: number }[]) => void;
   /** kamera meluncur ke titik ini */
   fokusKe: (x: number, z: number, dekat?: boolean) => void;
+  /** Petak Umpet Ocong: Ocong berjongkok mengintip di titik ini, labelnya disembunyikan; null = kembali berkeliaran.
+   *  ketahuan = Ocong berdiri melompat-lompat kesal di tempatnya, labelnya tampak lagi. */
+  umpetOcong: (titik: { x: number; z: number; hadap: number } | null, ketahuan?: boolean) => void;
   /** posisi kamera dan titik yang dilihat sekarang */
   kameraKini: () => { pos: THREE.Vector3; lihat: THREE.Vector3 };
 }
@@ -487,6 +491,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     laju?: number;
     /** model utuh (satu-dua mesh) untuk yang jauh, model bersendi untuk yang dekat */
     utuh?: THREE.Group; pecah?: THREE.Group | null; sendi?: Sendi; dasarY?: number;
+    /** aksesoris Pasar Ghaib yang dipakai (gerakannya) */
+    hiasan?: ((t: number) => void)[];
     /** arah hadap di barisan, tanpa putaran tari (mode rekam) */
     arahBaris?: number;
   }
@@ -526,6 +532,16 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       pecah.visible = false;
       o.tubuh.add(pecah);
       o.pecah = pecah;
+    }
+    o.hiasan = [];
+    if (!siang) { // siang hari arwah sedang menyamar: aksesoris disimpan dulu
+      const bentuk = o.data.wujud ?? (o.data.level === 2 ? 'arwah2' : 'arwah1');
+      for (const id of [o.data.kepala, o.data.sekitar]) {
+        const a = buatAksesori(id, bentuk, r.tinggi);
+        if (!a) continue;
+        (barangById(id)?.slot === 'kepala' ? o.tubuh : o.g).add(a.group);
+        o.hiasan.push(a.animate);
+      }
     }
     o.el = document.createElement('div');
     isiLabelLain(o);
@@ -654,6 +670,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       return;
     }
     for (const o of lain.values()) {
+      if (o.hiasan?.length) for (const f of o.hiasan) f(t);
       // Siang hari arwah offline sedang menyamar, jadi diam di tempat yang sama untuk semua orang (titik rute di awal blok 6 jam).
       const melangkah = !!o.rute && posisiRute(o.rute, siang ? Math.floor(kini / 21600) * 21600 : kini, o.tujuan) && !siang;
       if (o.rute) jagaJarak(o);
@@ -811,7 +828,8 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   let arwahModel: { animate: (t: number, laju?: number) => void } | null = null;
   /** laju jalan arwah sendiri (0 diam, 1 jalan, ~1,7 lari), dihaluskan */
   let lajuSaya = 0;
-  let arwahTerakhir: [string, (HantuId | null)?, (1 | 2)?, (string | null)?] | null = null;
+  let arwahTerakhir: [string, (HantuId | null)?, (1 | 2)?, (string | null)?, (Pakai | null)?] | null = null;
+  let hiasanSaya: ((t: number) => void)[] = [];
   let siang: boolean | null = null;
   let jamKini = 20;
   /** Lapangan Gentayangan selalu malam (supaya acara tetap seru walau di dunia nyata masih siang) */
@@ -905,6 +923,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
   let setelahGambar: ((kanvas: HTMLCanvasElement) => void) | null = null;
   /** mode rekam: tokoh utama diatur sutradara, tidak bergerak sendiri */
   let dikendali = false;
+  let umpet: { x: number; z: number; hadap: number } | null = null, ketahuan = false;
   const sinar = new THREE.Ray(), titikKena = new THREE.Vector3();
   const clock = new THREE.Clock();
   // Resolusi adaptif: kalau HP tidak sanggup menggambar mulus (di bawah ~48 gambar per detik), ketajaman
@@ -934,7 +953,21 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
 
-    if (!dikendali) {
+    if (!dikendali && umpet && ketahuan) {
+      // Ketahuan: melompat-lompat kesal di tempat, menghadap kamera
+      const lompat = (t * 2.2) % 1;
+      ocong.position.set(umpet.x, lompat < 0.6 ? Math.sin((lompat / 0.6) * Math.PI) * 0.5 : 0, umpet.z);
+      ocong.rotation.set(0, Math.atan2(camera.position.x - umpet.x, camera.position.z - umpet.z), Math.sin(t * 9) * 0.08);
+      ocongModel.kedip?.(t);
+      ocong.scale.setScalar(1.15);
+    } else if (!dikendali && umpet) {
+      // Petak umpet: berjongkok di balik pohon/rumah, sesekali mengintip ke kiri-kanan dan gemetar menahan tawa
+      const intip = Math.sin(t * 0.9) > 0.55 ? Math.sin(t * 0.9 * 3) * 0.35 : 0;
+      ocong.position.set(umpet.x, Math.max(0, Math.sin(t * 13) * 0.02), umpet.z);
+      ocong.rotation.set(0, umpet.hadap + intip, Math.sin(t * 2.3) * 0.06 + intip * 0.25);
+      ocongModel.kedip?.(t);
+      ocong.scale.set(1.12, 0.78, 1.12);
+    } else if (!dikendali) {
     // Hop: move in short arcs, pause between hops
     legT += dt * 0.25;
     if (legT >= 1) { legT = 0; leg = (leg + 1) % route.length; }
@@ -984,6 +1017,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     }
     if (!jalanAktif) lajuSaya += (0 - lajuSaya) * Math.min(1, dt * 8);
     arwahModel?.animate(t, lajuSaya);
+    for (const f of hiasanSaya) f(t);
     hewan.animate(t);
     pedagang.sembunyikan(dikendali);
     pedagang.animate(t);
@@ -1164,7 +1198,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
           o.data = d;
           if (d.pos && (!lama.pos || lama.pos.r !== d.pos.r)) { const w = keDunia(d.pos.x, d.pos.z, d.pos.r); o.rute = null; o.tujuan.set(w.x, 0, w.z); } // newer positions arrive through gerakLain
           if (!d.pos && !o.rute) o.rute = buatRute(d.id, bebas);
-          if (lama.wujud !== d.wujud || lama.level !== d.level) rakitLain(o);
+          if (lama.wujud !== d.wujud || lama.level !== d.level || lama.kepala !== d.kepala || lama.sekitar !== d.sekitar) rakitLain(o);
           else if (lama.label !== d.label || lama.status !== d.status || lama.online !== d.online) { isiLabelLain(o); urutLagi = 0; }
           continue;
         }
@@ -1303,6 +1337,12 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       }
     },
     label(el, induk, tinggi) { const tag = new CSS2DObject(el); tag.position.set(0, tinggi, 0); induk.add(tag); },
+    umpetOcong(titik, ya = false) {
+      umpet = titik;
+      ketahuan = ya;
+      ocongLabel.style.visibility = titik && !ya ? 'hidden' : '';
+      if (!titik) ocong.rotation.set(0, ocong.rotation.y, 0);
+    },
     fokusKe(x, z, dekat = false) {
       focusTarget = null;
       const tuju = new THREE.Vector3(x, 0, z), arah = camera.position.clone().sub(controls.target);
@@ -1327,8 +1367,9 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       tujuan.append(g);
       setTimeout(() => g.remove(), 9000);
     },
-    addArwah(label, wujud, level = 1, status = null) {
-      arwahTerakhir = [label, wujud, level, status];
+    addArwah(label, wujud, level = 1, status = null, pakai = null) {
+      arwahTerakhir = [label, wujud, level, status, pakai];
+      hiasanSaya = [];
       // CSS2DObject removes its element only when it is itself detached, so drop old tags explicitly.
       arwahGroup.traverse(o => { if (o instanceof CSS2DObject) o.element.remove(); });
       arwahGroup.clear();
@@ -1350,6 +1391,14 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
       const model = wujud ? buatHantu(wujud) : buatArwah({ level });
       model.group.traverse(o => { o.castShadow = false; }); // arwah tidak punya bayangan
       arwahModel = model;
+      const bentuk = wujud ?? (level === 2 ? 'arwah2' : 'arwah1'), badan = model.group.children[0];
+      for (const id of [pakai?.kepala, pakai?.sekitar]) {
+        const a = buatAksesori(id, bentuk, wujud ? 3 : 3.2);
+        if (!a) continue;
+        if (barangById(id)?.slot === 'kepala' && badan) { a.group.position.y -= badan.position.y; badan.add(a.group); } // ikut badan yang naik-turun
+        else model.group.add(a.group);
+        hiasanSaya.push(a.animate);
+      }
       tag.position.set(0, wujud ? 3 : 3.2, 0);
       model.group.add(tag, lampuWajah());
       arwahGroup.add(model.group);

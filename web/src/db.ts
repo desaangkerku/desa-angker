@@ -3,7 +3,8 @@
 //   dan semua perubahan poin dijalankan di server (lihat supabase/schema.sql).
 // - Kalau belum diisi, aplikasi berjalan di "mode lokal": data hanya di browser ini (untuk uji coba).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { POIN, hariIni, kemarin } from './hantu';
+import { POIN, AMBANG, GANTI_WUJUD, hariIni, kemarin, levelOf } from './hantu';
+import { barangById, pasarBuka, stokPasar, type Pakai, type Slot } from './aksesori';
 import type { KartuArwah } from './types';
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -32,6 +33,18 @@ const PESAN: Record<string, string> = {
   SUDAH_CHECKIN: 'Kamu sudah check-in malam ini. Datang lagi besok.',
   POIN_KURANG: 'Poin Seram belum cukup untuk memilih wujud.',
   WUJUD_SUDAH_DIPILIH: 'Wujudmu sudah dipilih dan tidak bisa diganti.',
+  WUJUD_SAMA: 'Itu memang wujudmu sekarang.',
+  GANTI_WUJUD_TUNGGU: 'Wujud baru bisa diganti lagi 7 hari setelah ganti terakhir.',
+  POIN_GANTI_KURANG: 'Ganti wujud butuh 25 poin, dan sisa poinmu harus tetap 80 ke atas.',
+  OCONG_BELUM_NGUMPET: 'Ocong cuma ngumpet jam 19.00–23.00 WIB.',
+  PASAR_TUTUP: 'Pasar Ghaib sedang tutup. Buka tiap malam Selasa, malam Jumat, dan malam Sabtu jam 18.00.',
+  BARANG_TIDAK_ADA: 'Barang itu tidak dijual malam ini. Coba malam pasar berikutnya.',
+  SUDAH_PUNYA: 'Kamu sudah punya barang ini.',
+  PASAR_KHUSUS_HANTU: 'Pasar Ghaib khusus arwah yang sudah berwujud hantu. Pilih wujudmu dulu (80 Poin Seram).',
+  BELUM_PUNYA_BARANG: 'Kamu belum punya barang ini.',
+  POIN_BELANJA_KURANG: 'Poinmu belum cukup. Belanja tidak boleh membuat levelmu turun.',
+  OCONG_SUDAH_KETEMU: 'Kamu sudah menemukan Ocong malam ini. Besok main lagi!',
+  EVENT_BELUM_TERVERIFIKASI: 'Ikut event setelah kartumu terverifikasi ya.',
   KARTU_DITOLAK: 'Kartu ini ditolak Juru Kunci. DM kami di Instagram kalau ini keliru.',
   LINK_TIDAK_BERLAKU: 'Link ini sudah dipakai atau kedaluwarsa. Balas MASUK lagi di DM Instagram untuk link baru.',
   BELUM_TERVERIFIKASI: 'Status bisa dipasang setelah kartumu terverifikasi.',
@@ -65,12 +78,14 @@ const ubahPesan = (raw: string) => {
 interface Row {
   id: string; nomor: string; username: string; nama_arwah: string; blok: string; dibuat: string;
   poin: number; wujud: string | null; checkin_terakhir: string | null; beruntun: number;
-  terverifikasi: boolean; ditolak: boolean; status?: string | null; rumah?: number | null;
+  terverifikasi: boolean; ditolak: boolean; status?: string | null; rumah?: number | null; wujud_diganti?: string | null;
+  pakai_kepala?: string | null; pakai_sekitar?: string | null;
 }
 const dariRow = (r: Row): KartuArwah => ({
   id: r.id, nomor: r.nomor, username: r.username, namaArwah: r.nama_arwah, blok: r.blok, dibuat: r.dibuat.slice(0, 10),
   poin: r.poin, wujud: r.wujud, checkinTerakhir: r.checkin_terakhir, beruntun: r.beruntun,
   terverifikasi: r.terverifikasi, ditolak: r.ditolak, status: r.status ?? null, rumah: r.rumah ?? null,
+  wujudDiganti: r.wujud_diganti ?? null, pakai: { kepala: r.pakai_kepala ?? null, sekitar: r.pakai_sekitar ?? null },
 });
 
 async function pastikanLogin() {
@@ -139,8 +154,17 @@ export async function pilihWujud(wujud: string): Promise<KartuArwah> {
   if (MODE === 'supabase') return rpc('pilih_wujud', { p_wujud: wujud });
   const k = lokalBaca();
   if (!k) throw ubahPesan('BELUM_PUNYA_KARTU');
-  if (k.wujud) throw ubahPesan('WUJUD_SUDAH_DIPILIH');
+  if (!k.wujud) {
+    if (k.poin < AMBANG.pilihWujud) throw ubahPesan('POIN_KURANG');
+    k.wujud = wujud;
+    return lokalSimpan(k);
+  }
+  if (k.wujud === wujud) throw ubahPesan('WUJUD_SAMA');
+  if (k.wujudDiganti && Date.now() - Date.parse(k.wujudDiganti) < GANTI_WUJUD.jedaHari * 86_400_000) throw ubahPesan('GANTI_WUJUD_TUNGGU');
+  if (k.poin - GANTI_WUJUD.biaya < AMBANG.pilihWujud) throw ubahPesan('POIN_GANTI_KURANG');
   k.wujud = wujud;
+  k.poin -= GANTI_WUJUD.biaya;
+  k.wujudDiganti = new Date().toISOString();
   return lokalSimpan(k);
 }
 
@@ -156,7 +180,7 @@ export const pakaiUndangan = (kode: string, namaArwah?: string, blok?: string) =
   rpc('pakai_undangan', { p_kode: kode, p_nama: namaArwah ?? null, p_blok: blok ?? null });
 
 /** Satu penghuni di peta. Tidak pernah berisi username. */
-export interface BarisPenghuni { id: string; nama: string; wujud: string | null; tingkat: 1 | 2 | 3 | 4; status: string | null; online: boolean }
+export interface BarisPenghuni { id: string; nama: string; wujud: string | null; tingkat: 1 | 2 | 3 | 4; status: string | null; online: boolean; kepala?: string | null; sekitar?: string | null }
 /** Semua penghuni untuk peta; sekaligus menandai pemanggil sedang online. Null kalau gagal. */
 export async function daftarPenghuni(): Promise<BarisPenghuni[] | null> {
   if (MODE === 'lokal') return [];
@@ -308,4 +332,96 @@ export async function ambilEnergi(giliran: number, bola: number): Promise<HasilE
   e.diambil.push(kunci);
   localStorage.setItem(ENERGI_KEY, JSON.stringify(e));
   return { jumlah: k.poin - lama, poin: k.poin, sisa: ENERGI.jatah - e.diambil.length };
+}
+
+// ---------- Petak Umpet Ocong ----------
+/** Jam WIB Ocong ngumpet (mulai, selesai). Sama dengan temukan_ocong() di server. */
+export const PETAK_UMPET = { mulai: 19, selesai: 23, hadiah: [30, 20, 15], lainnya: 5 } as const;
+export interface HasilPetakUmpet { urutan: number; dapat: number; poin: number }
+export interface PenemuOcong { hari: string; total: number; penemu: { nama: string; urutan: number }[]; saya: number | null }
+
+const UMPET_KEY = 'desa-angker:petak-umpet';
+export async function temukanOcong(): Promise<HasilPetakUmpet> {
+  if (MODE === 'supabase') {
+    await pastikanLogin();
+    const { data, error } = await supabase!.rpc('temukan_ocong');
+    if (error) throw ubahPesan(error.message);
+    return data as HasilPetakUmpet;
+  }
+  const k = lokalBaca();
+  if (!k) throw ubahPesan('BELUM_PUNYA_KARTU');
+  if (localStorage.getItem(UMPET_KEY) === hariIni()) throw ubahPesan('OCONG_SUDAH_KETEMU');
+  localStorage.setItem(UMPET_KEY, hariIni());
+  k.poin += PETAK_UMPET.hadiah[0];
+  lokalSimpan(k);
+  return { urutan: 1, dapat: PETAK_UMPET.hadiah[0], poin: k.poin };
+}
+
+export async function penemuOcong(hari?: string): Promise<PenemuOcong | null> {
+  if (MODE === 'lokal') {
+    const k = lokalBaca(), ketemu = localStorage.getItem(UMPET_KEY) === hariIni();
+    return { hari: hariIni(), total: ketemu ? 1 : 0, penemu: ketemu && k ? [{ nama: k.namaArwah, urutan: 1 }] : [], saya: ketemu ? 1 : null };
+  }
+  const { data, error } = await supabase!.rpc('petak_umpet_hari', hari ? { p_hari: hari } : {});
+  return error ? null : (data as PenemuOcong);
+}
+
+// ---------- Pasar Ghaib ----------
+export interface IsiPasar {
+  buka: boolean;
+  stok: { id: string; nama: string; slot: Slot; harga: number }[];
+  milik: string[];
+  pakai: Pakai | null;
+  /** poin yang boleh dibelanjakan (di atas batas level); null = belum punya kartu */
+  bisa: number | null;
+}
+const PASAR_KEY = 'desa-angker:pasar';
+const batasLevel = (k: KartuArwah) => levelOf(k).dari;
+const lokalMilik = (): string[] => { try { return JSON.parse(localStorage.getItem(PASAR_KEY) ?? '[]'); } catch { return []; } };
+
+export async function isiPasar(): Promise<IsiPasar | null> {
+  if (MODE === 'lokal') {
+    const k = lokalBaca();
+    return { buka: pasarBuka(), stok: stokPasar(hariIni()), milik: lokalMilik(), pakai: k?.pakai ?? null, bisa: k ? Math.max(0, k.poin - batasLevel(k)) : null };
+  }
+  await pastikanLogin().catch(() => {});
+  const { data, error } = await supabase!.rpc('pasar_kini');
+  return error ? null : (data as IsiPasar);
+}
+
+export async function beliAksesori(id: string): Promise<{ poin: number } & Pakai> {
+  if (MODE === 'supabase') {
+    await pastikanLogin();
+    const { data, error } = await supabase!.rpc('beli_aksesori', { p_id: id });
+    if (error) throw ubahPesan(error.message);
+    return data as { poin: number } & Pakai;
+  }
+  const k = lokalBaca(), b = stokPasar(hariIni()).find(x => x.id === id);
+  if (!k) throw ubahPesan('BELUM_PUNYA_KARTU');
+  if (!k.wujud) throw ubahPesan('PASAR_KHUSUS_HANTU');
+  if (!pasarBuka()) throw ubahPesan('PASAR_TUTUP');
+  if (!b) throw ubahPesan('BARANG_TIDAK_ADA');
+  const milik = lokalMilik();
+  if (milik.includes(id)) throw ubahPesan('SUDAH_PUNYA');
+  if (k.poin - b.harga < batasLevel(k)) throw ubahPesan('POIN_BELANJA_KURANG');
+  localStorage.setItem(PASAR_KEY, JSON.stringify([...milik, id]));
+  k.poin -= b.harga;
+  k.pakai = { ...(k.pakai ?? { kepala: null, sekitar: null }), [b.slot]: id };
+  lokalSimpan(k);
+  return { poin: k.poin, ...k.pakai };
+}
+
+export async function pakaiAksesori(slot: Slot, id: string | null): Promise<Pakai> {
+  if (MODE === 'supabase') {
+    await pastikanLogin();
+    const { data, error } = await supabase!.rpc('pakai_aksesori', { p_slot: slot, p_id: id });
+    if (error) throw ubahPesan(error.message);
+    return data as Pakai;
+  }
+  const k = lokalBaca();
+  if (!k) throw ubahPesan('BELUM_PUNYA_KARTU');
+  if (id && (!lokalMilik().includes(id) || barangById(id)?.slot !== slot)) throw ubahPesan('BELUM_PUNYA_BARANG');
+  k.pakai = { ...(k.pakai ?? { kepala: null, sekitar: null }), [slot]: id };
+  lokalSimpan(k);
+  return k.pakai;
 }

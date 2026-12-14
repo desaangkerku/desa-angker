@@ -15,6 +15,9 @@ export interface Penghuni {
   level: 1 | 2;
   online: boolean;
   status: string | null;
+  /** aksesoris Pasar Ghaib yang dipakai */
+  kepala?: string | null;
+  sekitar?: string | null;
   /** posisi asli; null = berjalan sendiri */
   pos: { x: number; z: number; r?: 0 | 1 } | null;
 }
@@ -50,7 +53,7 @@ export function pasangPenghuni(tampil: (p: Penghuni[]) => void) {
       const o = hadir.get(b.id), h = hantuById(b.wujud);
       return {
         id: b.id, kartu: b.id, nama: b.nama, label: h ? `${b.nama} · ${h.nama}` : b.nama, wujud: h?.id ?? null, level: b.tingkat >= 2 ? 2 : 1,
-        online: !!o || (b.online && Date.now() - (pergi.get(b.id) ?? 0) > 180_000), status: b.status, pos: o ? { x: o.x, z: o.z, r: o.r } : null,
+        online: !!o || (b.online && Date.now() - (pergi.get(b.id) ?? 0) > 180_000), status: b.status, kepala: b.kepala ?? null, sekitar: b.sekitar ?? null, pos: o ? { x: o.x, z: o.z, r: o.r } : null,
       };
     })]);
   }

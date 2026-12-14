@@ -9,6 +9,7 @@ import { buatArwahTukang, buatKentongan, buatRumahGhaib, buatTandaKeramat, type 
 import { buatKapak, buatPohonTebang } from './proyek';
 import { hitungKavling } from './kavling';
 import { BATU_MAKS, saatBatu } from './rekam-pilihan';
+import { tempatOcong } from './petakumpet';
 
 /** tukang = rombongan arwah tukang dari desa sebelah (mandor arwah + 2 pekerja), hanya muncul malam hari */
 export type Siapa = 'mbah' | 'ocong' | 'bono' | 'tukang';
@@ -65,8 +66,17 @@ export const LOKASI = {
   airterjun: { pusat: [-16.6, -31.2], depan: 1.41, teks: 'tepi mata air di kaki bukit barat, air terjun turun dari lereng bukit jadi hulu sungai desa' },
   barisan: { pusat: [1.2, -7.5], depan: Math.PI, teks: 'depan barisan arwah warga di alun-alun utara; randu alas berlentera merah di belakang barisan' },
   warung: { pusat: [-2.6, 16.9], depan: 0.25, teks: 'tepi jalan raya depan gerbang desa, tempat pedagang keliling (Mas Bakso siang, Pak Sate malam) berhenti' },
+  umpet: { pusat: [0, 0], depan: 0, teks: 'tempat Ocong ngumpet malam ini di Petak Umpet Ocong (di balik pohon atau rumah; letaknya beda tiap hari)' },
+  pasar: { pusat: [700, -1.6], depan: 0, teks: 'Pasar Ghaib di Lapangan Gentayangan (lewat Gapura Gaib): dua lapak berlampion di depan panggung, Tuyul Juragan jualan topi dan mahkota, Mbak Kunti jualan lentera, kunang-kunang, kelelawar; spanduk panggung bertuliskan Pasar Ghaib' },
   lapangan: { pusat: [700, -8.4], depan: 0, teks: 'Lapangan Gentayangan, wilayah acara para arwah: lahan kosong berkabut, panggung bambu "DISEWAKAN", obor, ayunan bergoyang sendiri' },
 } as const;
+/** Lokasi "umpet" = tempat Ocong ngumpet pada tanggal itu (sama dengan di web), kamera dari depan persembunyiannya. */
+export function aturTempatUmpet(hari: string, rintangan: { x: number; z: number; r: number }[]) {
+  const t = tempatOcong(hari, rintangan), L = LOKASI.umpet as unknown as { pusat: [number, number]; depan: number };
+  L.pusat = [t.x, t.z];
+  L.depan = t.hadap;
+  return t;
+}
 /** Kavling Blok Rawa tempat rumah ghaib dibangun (No. 1-6, Gang 1 Dusun Rawa). */
 const KAVLING: [number, number][] = hitungKavling().rawa.slice(0, 6).map(k => [k.x, k.z]);
 /** Rumah yang berdiri per satu adegan "bangun". */
@@ -256,7 +266,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
   function adegan(tempat: Lokasi, pemain: Pemain[], kameraDari: THREE.Vector3 | null, waktuSiang: boolean, keramat?: KeramatAdegan) {
     lokasi = LOKASI[tempat] ? tempat : 'tengah';
     siang = waktuSiang;
-    p.wilayah?.(lokasi === 'lapangan' ? 'lapangan' : 'desa'); // lapangannya jauh dari desa, hanya digambar saat dipakai
+    p.wilayah?.(lokasi === 'lapangan' || lokasi === 'pasar' ? 'lapangan' : 'desa'); // lapangannya jauh dari desa, hanya digambar saat dipakai
     const L = LOKASI[lokasi];
     pusat.set(L.pusat[0], 0, L.pusat[1]);
     depan.set(Math.sin(L.depan), 0, Math.cos(L.depan));
