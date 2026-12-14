@@ -46,7 +46,7 @@ const gambarSampul = Math.min(jumlah - 1, Math.round((awalAdegan[iSampul] + Math
 const berkasSampul = hasil.replace(/\.mp4$/, '') + '-sampul.jpg';
 
 // Tanggal hari ini menurut WIB, jam diambil dari rencana
-const hari = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+const hari = /^\d{4}-\d{2}-\d{2}$/.test(rencana.tanggal ?? '') ? rencana.tanggal : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
 const jam = ((rencana.jam % 24) + 24) % 24;
 const hh = String(Math.floor(jam)).padStart(2, '0'), mm = String(Math.round((jam % 1) * 60)).padStart(2, '0');
 const waktu = new Date(`${hari}T${hh}:${mm}:00+07:00`).getTime();
