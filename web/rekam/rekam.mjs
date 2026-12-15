@@ -89,7 +89,7 @@ try {
   let saring = '[1:a]anull[a]';
   if (narasi.length) {
     const jalur = narasi.map((n, k) => {
-      const ms = Math.round((awalAdegan[n.adegan] + JEDA_MULAI) * 1000);
+      const ms = Math.round((awalAdegan[n.adegan] + (n.mulai ?? JEDA_MULAI)) * 1000);
       return `[${k + 2}:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=${ms}|${ms}[n${k}]`;
     });
     saring = `${jalur.join(';')};${narasi.map((_, k) => `[n${k}]`).join('')}amix=inputs=${narasi.length}:normalize=0,apad,asplit=2[nar1][nar2];`

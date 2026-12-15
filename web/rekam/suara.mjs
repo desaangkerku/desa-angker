@@ -5,7 +5,7 @@
 // jadi video bisa direkam ulang tanpa meminta suara lagi.
 //
 // Kunci Gemini dibaca dari GEMINI_API_KEY, atau dari berkas teks yang ditunjuk KUNCI_GEMINI
-// (bawaan: ~/Downloads/kunci-gemini.txt). Kunci tidak pernah dicetak.
+// (bawaan: ~/Downloads/Desa Angker/rahasia/kunci-gemini.txt). Kunci tidak pernah dicetak.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -13,6 +13,11 @@ import { tmpdir, homedir } from 'node:os';
 
 /** jeda sebelum Mbah mulai bicara dan sesudah selesai, dalam detik */
 export const JEDA_MULAI = 0.3, JEDA_AKHIR = 0.55;
+/** tempo "cepat" (rencana.tempo): jeda lebih rapat, gaya bicara lebih lincah */
+const JEDA_CEPAT = { mulai: 0.12, akhir: 0.22 };
+/** Suara tokoh lain saat rencana.suaraTokoh aktif (percakapan dua suara dalam satu permintaan Gemini). */
+const SUARA_TOKOH = process.env.GEMINI_SUARA_TOKOH || 'Puck';
+const NAMA_PEMBICARA = { mbah: 'Mbah', ocong: 'Ocong', bono: 'Ocong', tukang: 'Ocong' };
 /** Suara bawaan Gemini yang dipakai; bisa diganti lewat GEMINI_SUARA (mis. Charon, Enceladus, Algenib). */
 const SUARA = process.env.GEMINI_SUARA || 'Algenib';
 // Satu kalimat arahan di depan, sesuai format yang dikenali Gemini ("Bacakan dengan …:"), supaya arahannya tidak ikut terbaca.
@@ -26,7 +31,8 @@ const lama = berkas => Number(execFileSync('ffprobe', ['-v', 'error', '-show_ent
 
 function kunciGemini() {
   if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
-  const berkas = process.env.KUNCI_GEMINI || join(homedir(), 'Downloads', 'kunci-gemini.txt');
+  const pilihan = [join(homedir(), 'Downloads', 'Desa Angker', 'rahasia', 'kunci-gemini.txt'), join(homedir(), 'Downloads', 'kunci-gemini.txt')];
+  const berkas = process.env.KUNCI_GEMINI || pilihan.find(f => existsSync(f)) || pilihan[0];
   if (!existsSync(berkas)) return null;
   const isi = readFileSync(berkas, 'utf8').replace(/\s+/g, '');
   return isi || null;
@@ -72,14 +78,19 @@ function jedaHening(berkas) {
 }
 
 /** Rekaman utuh dari Gemini disimpan, jadi pemotongan bisa diulang tanpa meminta suara lagi. */
-async function mintaGemini(baris, utuh) {
+async function mintaGemini(baris, utuh, rencana = {}) {
   const kunci = kunciGemini();
-  if (!kunci) throw new Error('Kunci Gemini belum ada. Isi berkas ~/Downloads/kunci-gemini.txt dengan kunci dari aistudio.google.com (lihat cara-suara-gemini.txt).');
+  if (!kunci) throw new Error('Kunci Gemini belum ada. Isi berkas Downloads/Desa Angker/rahasia/kunci-gemini.txt dengan kunci dari aistudio.google.com (lihat 2-PANDUAN-UTAMA.txt).');
   const model = await modelTts(kunci);
-  console.log(`Membuat suara Mbah dengan ${model} (suara ${SUARA})…`);
+  const mbah = baris.every(b => b.siapa === 'mbah');
+  const cepat = rencana.tempo === 'cepat', suara = mbah ? SUARA : SUARA_TOKOH;
+  console.log(`Membuat suara ${mbah ? 'Mbah' : 'Ocong'} dengan ${model} (suara ${suara})…`);
+  const gaya = mbah
+    ? (cepat ? GAYA.replace('tempo santai seperti mendongeng ke cucu, beri jeda di antara kalimat', 'tempo lincah dan sigap seperti pembawa acara, jeda antarkalimat singkat') : GAYA)
+    : 'Bacakan dengan suara hantu pocong muda yang polos, cempreng, lucu, bicara cepat dan gampang panik seperti tokoh kartun, beri jeda singkat di antara kalimat:';
   const j = await gemini(`models/${model}:generateContent`, kunci, {
-    contents: [{ parts: [{ text: `${GAYA}\n${baris.map(b => b.teks).join('\n')}` }] }],
-    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: SUARA } } } },
+    contents: [{ parts: [{ text: `${gaya}\n${baris.map(b => b.teks).join('\n')}` }] }],
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: suara } } } },
   });
   const bagian = j.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
   if (!bagian) throw new Error('Gemini tidak mengirim suara.');
@@ -121,10 +132,13 @@ function batasJeda(utuh, baris) {
 
 function potongBaris(utuh, baris) {
   const batas = batasSejajar(utuh, baris) ?? batasJeda(utuh, baris);
+  const sr = Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', utuh]).toString().trim()) || 24000;
   baris.forEach((b, k) => {
+    // suara Ocong dinaikkan sedikit nadanya supaya lebih kartun (tempo tetap)
+    const nada = b.siapa === 'mbah' ? '' : `asetrate=${Math.round(sr * 1.12)},aresample=${sr},atempo=0.893,`;
     ff(['-i', utuh, '-af', `atrim=${batas[k][0]}:${batas[k][1]},asetpts=PTS-STARTPTS,`
       + 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,'
-      + `apad=pad_dur=0.05,${OLAH}`, '-ar', '44100', '-c:a', 'aac', '-b:a', '128k', b.berkas]);
+      + `${nada}apad=pad_dur=0.05,${OLAH}`, '-ar', '44100', '-c:a', 'aac', '-b:a', '128k', b.berkas]);
     writeFileSync(b.catatan, b.teks);
   });
 }
@@ -135,27 +149,40 @@ function potongBaris(utuh, baris) {
  */
 export async function siapkanSuara(rencana, folder) {
   mkdirSync(folder, { recursive: true });
+  const cepat = rencana.tempo === 'cepat';
+  const jedaMulai = cepat ? JEDA_CEPAT.mulai : JEDA_MULAI, jedaAkhir = cepat ? JEDA_CEPAT.akhir : JEDA_AKHIR;
+  // suara Mbah (kolom "suara"); ucapan tokoh (kolom "ucap") ikut bersuara hanya bila rencana.suaraTokoh
   const baris = rencana.adegan.flatMap((a, i) => {
-    if (!a.suara) return [];
-    const nama = String(i).padStart(2, '0');
-    return [{ adegan: i, teks: a.suara, berkas: join(folder, `${nama}.m4a`), catatan: join(folder, `${nama}.txt`) }];
+    const nama = String(i).padStart(2, '0'), hasil = [];
+    if (a.suara) hasil.push({ adegan: i, siapa: 'mbah', teks: a.suara, berkas: join(folder, `${nama}.m4a`), catatan: join(folder, `${nama}.txt`) });
+    if (rencana.suaraTokoh && a.ucap?.teks) hasil.push({ adegan: i, siapa: a.ucap.siapa, teks: a.ucap.teks, ucap: true, berkas: join(folder, `${nama}-ucap.m4a`), catatan: join(folder, `${nama}-ucap.txt`) });
+    return hasil;
   });
   if (!baris.length) return [];
-  const lengkap = baris.every(b => existsSync(b.berkas) && existsSync(b.catatan) && readFileSync(b.catatan, 'utf8') === b.teks);
-  if (!lengkap) {
-    // Satu baris berubah = seluruh narasi dibuat ulang, supaya nada suaranya tetap sama sepanjang video
-    const utuh = join(folder, 'utuh.flac'), catatanUtuh = join(folder, 'utuh.txt');
-    const naskah = baris.map(b => b.teks).join('\n');
+  // Per suara (Mbah; tokoh lain) satu permintaan Gemini. Satu baris berubah = seluruh narasi suara itu dibuat ulang,
+  // supaya nadanya tetap sama sepanjang video.
+  const kelompok = [baris.filter(b => b.siapa === 'mbah'), baris.filter(b => b.siapa !== 'mbah')].filter(k => k.length);
+  for (const k of kelompok) {
+    const lengkap = k.every(b => existsSync(b.berkas) && existsSync(b.catatan) && readFileSync(b.catatan, 'utf8') === b.teks);
+    if (lengkap) continue;
+    const akhiran = k[0].siapa === 'mbah' ? '' : '-tokoh';
+    const utuh = join(folder, `utuh${akhiran}.flac`), catatanUtuh = join(folder, `utuh${akhiran}.txt`);
+    const naskah = `${rencana.tempo ?? ''}\n` + k.map(b => b.teks).join('\n');
     if (!existsSync(utuh) || !existsSync(catatanUtuh) || readFileSync(catatanUtuh, 'utf8') !== naskah) {
-      await mintaGemini(baris, utuh);
+      await mintaGemini(k, utuh, rencana);
       writeFileSync(catatanUtuh, naskah);
     }
-    potongBaris(utuh, baris);
+    potongBaris(utuh, k);
   }
+  // satu adegan bisa berisi narasi Mbah lalu ucapan tokoh: ucapan dimulai setelah narasi selesai
+  const lalu = {};
   return baris.map(b => {
     const detik = lama(b.berkas);
     const a = rencana.adegan[b.adegan];
-    a.detik = Math.max(a.detik, Math.round((JEDA_MULAI + detik + JEDA_AKHIR) * 10) / 10);
-    return { adegan: b.adegan, berkas: b.berkas, detik };
+    const mulai = b.ucap ? (lalu[b.adegan] ?? 0) + (a.ucap.jeda ?? jedaMulai) : jedaMulai;
+    lalu[b.adegan] = mulai + detik;
+    a.detik = Math.max(a.detik, Math.round((mulai + detik + jedaAkhir) * 10) / 10);
+    if (b.ucap) { a.ucap.jeda = Math.round(mulai * 100) / 100; a.ucap.lama = Math.round(detik * 100) / 100; } // teks dialog muncul bersama suaranya
+    return { adegan: b.adegan, berkas: b.berkas, detik, mulai };
   });
 }
