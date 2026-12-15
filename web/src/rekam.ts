@@ -18,6 +18,10 @@ import { acaraKini } from './acara';
 import { BULUH, DANAU } from './alam';
 import type { JenisCuaca } from './cuaca';
 import { pasangPasar } from './pasar';
+import { pasangStudio } from './studio';
+import { BingkaiGerak, type Bingkai } from './rekam-bingkai';
+import { buatKamar, KAMAR, type AturKamar } from './set-kamar';
+import { buatPodcast, PODCAST } from './set-podcast';
 import { buatPanggung, aturTempatUmpet, LOKASI, type KeramatAdegan, type Lokasi, type Pemain, type Siapa } from './panggung';
 import { EfekLayar, LayarHP, DeretHantu, lengkapiEfek, pasangSampul, type Transisi, type Efek, type Zoom, type Layar } from './rekam-efek';
 
@@ -31,7 +35,7 @@ export interface Adegan {
   /** 'besar' = teks kuning di tengah (untuk hook), 'akhir' = layar penutup dengan nama akun */
   gaya?: 'biasa' | 'besar' | 'akhir';
   /** ucapan tokoh, tampil sebagai teks dialog (bukan gelembung) */
-  ucap?: { siapa: Siapa; teks: string; jeda?: number };
+  ucap?: { siapa: Siapa; teks: string; jeda?: number; /** lama suaranya (diisi rekam/suara.mjs bila tokoh bersuara) */ lama?: number };
   /** narasi suara Mbah Kunci untuk adegan ini (ditulis seperti diucapkan: angka dan singkatan dieja) */
   suara?: string;
   /** kejadian di desa: 'takuti' = Pak Bono ditakuti (siang saja) */
@@ -71,6 +75,12 @@ export interface Adegan {
   jam?: number;
   /** jumlah arwah warga mulai adegan ini (0 = desa sepi) */
   warga?: number;
+  /** bingkai penjelasan di atas layar (judul, ilustrasi bertahap, keterangan, sumber); tokoh tetap tampil di bawahnya */
+  bingkai?: Bingkai;
+  /** lokasi kamar: lampu tidur dan yang duduk di dada tokoh yang berbaring */
+  kamar?: AturKamar;
+  /** lokasi studio: papan jawaban kuis yang menyala (Mitos atau Fakta?) */
+  papan?: 'mitos' | 'fakta';
 }
 
 /**
@@ -96,6 +106,12 @@ export interface Rencana {
   tanggal?: string;
   /** cuaca di video (bawaan cerah supaya tokoh jelas): cerah, mendung, hujan, salju, hujansalju */
   cuaca?: JenisCuaca;
+  /** 'cepat' = narasi lincah dengan jeda rapat (bawaan: santai seperti mendongeng) */
+  tempo?: 'cepat';
+  /** ucapan tokoh (kolom ucap) ikut bersuara, dengan suara Gemini yang berbeda dari Mbah */
+  suaraTokoh?: boolean;
+  /** nama akun di tanda air dan layar penutup (bawaan @desa_angker.ku), misalnya untuk channel Kumpul Arwah */
+  akun?: string;
   adegan: Adegan[];
   caption?: string;
   /** sampul (thumbnail): judul besar 2 sampai 4 kata, emoji, dan adegan yang dipotret (bawaan: adegan hook) */
@@ -383,6 +399,8 @@ class FotoBeku {
 }
 
 const stiker = new StikerGerak();
+const bingkai = new BingkaiGerak();
+const petaEl = document.getElementById('map')!;
 const foto = new FotoBeku();
 const teksGerak = new TeksGerak(teksEl);
 const akhirGerak = new TeksGerak(akhirTeks);
@@ -458,6 +476,14 @@ function mulai(r: Rencana): number {
   const pemeran = scene.pemeran();
   if (DEBUG) Object.assign(window, { pemeran, kameraDbg: () => ({ pos: cam.pos.clone(), lihat: cam.lihat.clone() }) });
   aturTempatUmpet(r.tanggal ?? hariIni(), scene.rintangan().rintangan);
+  const kamar = r.adegan.some(a => a.lokasi === 'kamar') ? buatKamar() : null; // set kamar jauh dari desa, hanya bila dipakai
+  if (kamar) scene.tambahan(kamar.group, () => {});
+  if (DEBUG) Object.assign(window, { kamarDbg: kamar });
+  const podcast = r.adegan.some(a => a.lokasi === 'podcast') ? buatPodcast() : null; // set podcast, hanya bila dipakai
+  if (podcast) scene.tambahan(podcast.group, () => {});
+  const studioRekam = pasangStudio(scene, () => {});
+  studioRekam.rekam(r.adegan.some(a => a.lokasi === 'studio'));
+  if (r.akun) for (const el of document.querySelectorAll('#rekam-tanda, #rekam-akhir-akun, .sampul-akun')) el.textContent = r.akun; // studio selalu ada di desa; ON AIR hanya kalau dipakai
   if (r.adegan.some(a => a.lokasi === 'pasar')) { // Pasar Ghaib buka di Lapangan Gentayangan sepanjang video
     pasangPasar(scene, () => {}).paksa(true);
     scene.setAcaraLapangan({ jalan: { judul: 'Pasar Ghaib', jenis: 'pasar', mulai: '2000-01-01T18:00:00+07:00', selesai: '2999-01-01T00:00:00+07:00' }, nanti: null });
@@ -506,6 +532,7 @@ function mulai(r: Rencana): number {
     }
     panggung.kepala(f, ke);
     if (b.bidik === 'badan') ke.y *= 0.62;
+    if (a.bingkai && lokasi === 'podcast') ke.y += 0.45; // bingkai menutup atas layar: wajah dibidik lebih rendah di layar
     return ke;
   }
   const LOKASI_PUSAT = (l: Lokasi): readonly [number, number] => {
@@ -566,6 +593,8 @@ function mulai(r: Rencana): number {
         }
         if (p.y < 4 && Math.hypot(p.x - DANAU.x, p.z - DANAU.z) < DANAU.r + 1.2) skor += 1.2; // kamera melayang di atas danau/buluh
         if (pemeran.didalam(p)) skor += 3; // kamera di dalam pohon atau rumah
+        if (lokasi === 'podcast' && (p.z < PODCAST.z - 1.6 || Math.abs(p.x - PODCAST.x) > 4.2)) skor += 6; // di balik dinding set podcast
+        if (lokasi === 'kamar' && p.z < KAMAR.z + 3.3 && (Math.abs(p.x - KAMAR.x) > 3.9 || p.z < KAMAR.z - 2.9)) skor += 6; // di balik dinding kamar
         for (const o of panggung?.penghalang() ?? []) { // properti video (pohon proyek) di antara kamera dan yang dibidik
           const garis = new THREE.Line3(p, s), dekat = garis.closestPointToPoint(bantu.set(o.x, Math.min(o.tinggi, s.y), o.z), true, new THREE.Vector3());
           if (Math.hypot(dekat.x - o.x, dekat.z - o.z) < o.r && dekat.y < o.tinggi && dekat.distanceTo(s) > 0.6) skor += 2;
@@ -629,6 +658,9 @@ function mulai(r: Rencana): number {
         pemeran.barisan({ x: pusatB[0], z: pusatB[1], hadap: L.depan, gaya: a.barisan });
       }
       pemeran.pedagang(a.gaya === 'akhir' ? null : a.pedagang?.siapa ?? null, a.pedagang?.gerak);
+      studioRekam.kuis(a.papan ?? null);
+      kamar?.atur(a.kamar, w);
+      bingkai.isi(a.gaya === 'akhir' ? undefined : a.bingkai, w, r.adegan.slice(0, i + 1).filter(x => x.bingkai).length, r.adegan.filter(x => x.bingkai).length);
       teksEl.className = [a.gaya === 'besar' ? 'besar' : '', a.gambar && a.gaya !== 'akhir' && !beradegan ? 'ada-gambar' : ''].join(' ').trim();
       teksGerak.isi(a.gaya === 'akhir' ? '' : a.teks ?? '', a.gerak && GERAK.includes(a.gerak) ? a.gerak : 'pantul');
       stiker.isi(a.gaya === 'akhir' ? undefined : a.gambar, beradegan);
@@ -660,7 +692,7 @@ function mulai(r: Rencana): number {
           const L = LOKASI_TABEL[lokasi];
           const f = fokusDari(a);
           let dasar = L?.depan ?? 0.4;
-          if (f && f !== 'dua') { const ak = panggung.aktor(f); if (ak.tampil) dasar = ak.hadap; }
+          if (f && f !== 'dua') { const ak = panggung.aktor(f); if (ak.tampil && !panggung.rebahan(f)) dasar = ak.hadap; }
           if (f === 'dua') { // tegak lurus garis antara dua tokoh, di sisi depan panggung
             const [x, y] = (a.pemain ?? []).map(q => panggung.lintasan(q.siapa)[1]);
             const tegak = Math.atan2(y.x - x.x, y.z - x.z) + Math.PI / 2;
@@ -713,8 +745,15 @@ function mulai(r: Rencana): number {
     if (panggung) {
       const bicara: Partial<Record<Siapa, number>> = {};
       if (a.suara && a.gaya !== 'akhir') bicara.mbah = lokal > 0.3 && sisa > 0.55 ? 0.8 : 0;
-      if (a.ucap) { const j = a.ucap.jeda ?? 0.5; if (lokal > j && lokal < j + 1.8) bicara[a.ucap.siapa] = 1; }
+      if (a.ucap?.lama) { // tokoh yang bersuara: mulut bergerak selama suaranya terdengar
+        const j = a.ucap.jeda ?? 0;
+        if (lokal > j && lokal < j + a.ucap.lama) bicara[a.ucap.siapa] = 0.85;
+        if (a.suara && lokal >= j) bicara.mbah = 0;
+      }
+      else if (a.ucap) { const j = a.ucap.jeda ?? 0.5; if (lokal > j && lokal < j + 1.8) bicara[a.ucap.siapa] = 1; }
       panggung.gerak(t, lokal, a.detik, kamera.position, bicara);
+      podcast?.gerak(w);
+      kamar?.gerak(w, (['ocong', 'mbah', 'bono'] as Siapa[]).map(x => panggung.dada(x)).find(Boolean) ?? null);
     }
 
     // Teks
@@ -740,6 +779,11 @@ function mulai(r: Rencana): number {
     kilat.style.opacity = kaget ? String(((1 - batas(lokal / 0.18)) * 0.55).toFixed(3)) : '0';
     kamera.fov = 45 + (1 - keluarHalus(awalAdegan)) * (kaget ? 14 : beradegan ? 3 : 7);
     if (a.kamera === 'kaget') kamera.fov = 45 + (1 - keluarHalus(batas(lokal / 0.25))) * 22;
+    // bingkai penjelasan menutup bagian atas layar: gambar 3D digeser turun supaya tokoh tetap terlihat di bawahnya
+    bingkai.gerak(w);
+    const turun = bingkai.turun(w);
+    // (digeser utuh lewat CSS, bukan lewat proyeksi kamera: proyeksi miring membuat tokoh tampak lonjong)
+    petaEl.style.translate = turun > 0.001 ? `0 ${(turun * 34).toFixed(2)}%` : ''; // properti terpisah dari transform efek zoom
     kamera.updateProjectionMatrix();
 
     // Penanda "Mbah Kunci bercerita" saat ada narasi, berdenyut pelan
@@ -854,6 +898,7 @@ window.sampul = aktif => {
   const dariJudul = r.judul.replace(/[^\p{L}\p{N} !?]/gu, '').trim().toUpperCase().split(/\s+/).slice(0, 5);
   const teks = r.sampul?.teks?.trim() || (dariJudul.length > 2 ? `${dariJudul.slice(0, Math.ceil(dariJudul.length / 2)).join(' ')}\n${dariJudul.slice(Math.ceil(dariJudul.length / 2)).join(' ')}` : dariJudul.join(' '));
   pasangSampul({ teks, emoji: r.sampul?.emoji ?? '👻', day: desa.day });
+  if (r.akun) (document.querySelector('.sampul-day') as HTMLElement).hidden = true; // channel lain: tanpa DAY desa
 };
 // Huruf harus sudah termuat sebelum gambar pertama dipotret
 Promise.all([document.fonts.load('48px "Luckiest Guy"'), document.fonts.load('700 30px "Fredoka"')])

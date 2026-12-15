@@ -18,6 +18,10 @@ export type DusunId = keyof typeof DUSUN;
 /** Gapura Gaib (portal ke Lapangan Gentayangan): di rumput seberang jalan raya, di luar jalan setapak. */
 export const GAPURA = { x: 7, z: 25 };
 
+/** Studio Kumpul Arwah: pendopo tempat Mbah dan para hantu syuting video YouTube, di antara Gapura Gaib dan sungai.
+ *  hadap = arah depan pendopo (radian, 0 = +z), menghadap kamera bawaan peta. */
+export const STUDIO = { x: 14.2, z: 31.5, hadap: 0, r: 4.6 };
+
 /** Gang paling luar yang boleh dibuka (sisanya pindah ke lahan cadangan seberang jalan). */
 export const RMAKS = 24;
 

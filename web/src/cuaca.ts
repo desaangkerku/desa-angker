@@ -81,9 +81,9 @@ export function buatPengaturCuaca() {
   let pertama = true;
   return {
     kini,
-    setJenis(j: JenisCuaca) {
+    setJenis(j: JenisCuaca, langsung = false) {
       tujuan = { ...NILAI[j] };
-      if (pertama) { Object.assign(kini, tujuan); pertama = false; } // saat halaman dibuka langsung sesuai cuaca
+      if (pertama || langsung) { Object.assign(kini, tujuan); pertama = false; } // saat halaman dibuka langsung sesuai cuaca
     },
     /** dipanggil tiap gambar; mengembalikan true bila nilainya berubah */
     langkah(dt: number) {

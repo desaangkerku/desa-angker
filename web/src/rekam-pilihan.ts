@@ -48,6 +48,7 @@ export const LAYAR = {
   gantiwujud: { teks: 'tab Kartu: pilihan ganti wujud hantu (bayar 25 poin, seminggu sekali)', fokus: [0.5, 0.45], ketuk: [0.3, 0.5] },
   pasar: { teks: 'Pasar Ghaib di Lapangan Gentayangan: dua lapak berlampion (Tuyul Juragan, Mbak Kunti), spanduk panggung Pasar Ghaib, pita "Pasar Ghaib buka!"', fokus: [0.5, 0.42], ketuk: [0.5, 0.3] },
   belanja: { teks: 'halaman belanja Pasar Ghaib: daftar aksesoris malam ini dengan harga poin dan tombol Beli', fokus: [0.5, 0.45], ketuk: [0.86, 0.5] },
+  studio: { teks: 'Studio Kumpul Arwah di samping Gapura Gaib saat ON AIR: Mbah di depan api unggun, Tuyul memegang kamera, Mbak Kunti di papan tulis', fokus: [0.5, 0.45], ketuk: [0.5, 0.5] },
   aksesori: { teks: 'arwah Pocong di peta memakai Mahkota Kertas Emas dengan Kelelawar Peliharaan terbang di sekitarnya', fokus: [0.5, 0.45], ketuk: [0.5, 0.5] },
 } as const;
 export type Layar = keyof typeof LAYAR;

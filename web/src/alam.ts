@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tulisan } from './papan';
-import { GAPURA, diJalur, diSungai } from './tataletak';
+import { GAPURA, STUDIO, diJalur, diSungai } from './tataletak';
 
 const batu = (c: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, ...extra });
 
@@ -24,7 +24,8 @@ export function terpakai(x: number, z: number, jarak = 0) {
     || diSungai(x, z, 0.6 + jarak)
     || Math.hypot(x - DANAU.x, z - DANAU.z) < DANAU.r + 0.9 + jarak
     || KUBURAN.some(k => Math.hypot(x - k.x, z - k.z) < (k.n > 4 ? 3.8 : 1.9) + jarak)
-    || Math.hypot(x - GAPURA.x, z - GAPURA.z) < 3 + jarak;
+    || Math.hypot(x - GAPURA.x, z - GAPURA.z) < 3 + jarak
+    || Math.hypot(x - STUDIO.x, z - STUDIO.z) < STUDIO.r + jarak;
 }
 
 /** Aspal retak dengan marka pudar dan bercak lumut; gambar ini berulang sepanjang jalan. */

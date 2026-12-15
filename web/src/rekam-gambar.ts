@@ -7,6 +7,16 @@ const aman = (t: string) => t.replace(/[<>&"]/g, '');
 
 /** Isi SVG (viewBox 0 0 200 200). `label` hanya dipakai gambar yang menaruh tulisan di dalamnya. */
 export const GAMBAR: Record<string, (label: string) => string> = {
+  otak: () => `
+    <path d="M100 40 c-20-16-52-8-56 16 c-24 4-30 34-14 48 c-10 20 6 44 30 40 c8 18 32 20 40 6 c8 14 32 12 40-6 c24 4 40-20 30-40 c16-14 10-44-14-48 c-4-24-36-32-56-16z" fill="#ffb3c7" ${garis}/>
+    <path d="M100 42 V150 M64 72 q14 8 8 24 M136 72 q-14 8-8 24 M58 118 q16-6 24 6 M142 118 q-16-6-24 6" fill="none" ${garis} stroke-width="5"/>
+    <circle cx="160" cy="34" r="16" fill="#ffe066" ${garis} stroke-width="4"/><path d="M160 24 v12 M160 42 v2" ${garis} stroke-width="5"/>`,
+  kasur: () => `
+    <rect x="20" y="110" width="160" height="40" rx="10" fill="#9fd3ff" ${garis}/>
+    <rect x="28" y="92" width="46" height="26" rx="12" fill="#fff" ${garis}/>
+    <path d="M70 106 h104 v8 H70z" fill="#c9b8ff" ${garis} stroke-width="5"/>
+    <path d="M24 150 v22 M176 150 v22" ${garis}/>
+    <text x="120" y="74" ${judul} font-size="30" fill="#7f77dd">Z</text><text x="146" y="52" ${judul} font-size="24" fill="#7f77dd">z</text><text x="164" y="34" ${judul} font-size="18" fill="#7f77dd">z</text>`,
   kalender: l => `
     <rect x="30" y="40" width="140" height="135" rx="16" fill="#fff" ${garis}/>
     <path d="M30 58 a18 18 0 0 1 18-18 h104 a18 18 0 0 1 18 18 v22 H30z" fill="#ff5d73" ${garis}/>

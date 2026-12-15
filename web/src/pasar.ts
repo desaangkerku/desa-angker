@@ -63,6 +63,7 @@ export function pasangPasar(scene: DesaScene, buka: () => void) {
   const papan = document.createElement('button');
   papan.className = 'label-pasar';
   papan.addEventListener('click', buka);
+  papan.addEventListener('pointerdown', e => e.stopPropagation()); // jangan sampai ditangkap kontrol kamera peta
   scene.label(papan, jangkar, 3.1);
 
   let bukaKini: boolean | null = null, hariStok = '', paksa: boolean | null = null;

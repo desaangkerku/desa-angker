@@ -17,7 +17,7 @@ import { MANUSIA_SALJU, POHON_NATAL, SPANDUK_TAHUN, buatDekorasi } from './dekor
 import { BAMBU, BUKIT, LUAS, POS, SAWAH, buatPinggiran } from './pinggiran';
 import { PUTAR_BUKIT_BARAT, buatSungai } from './sungai';
 import { animasiPohonLentera, buatPohonLentera } from './pohonlentera';
-import { DUSUN, diAlun, diJalur } from './tataletak';
+import { DUSUN, STUDIO, diAlun, diJalur } from './tataletak';
 import { buatHewan } from './hewan';
 import { buatPedagangLewat } from './pedagang';
 import { suasana } from './langit';
@@ -104,6 +104,8 @@ export interface DesaScene {
   label: (el: HTMLElement, induk: THREE.Object3D, tinggi: number) => void;
   /** benda tambahan yang tidak boleh ditembus arwah saat berjalan (tidak mengubah kavling) */
   halangi: (o: { x: number; z: number; r: number }) => void;
+  /** pindahkan Mbah Kunci ke satu tempat (misalnya studio saat syuting); null = kembali berkeliling gerbang */
+  mbahDi: (tempat: { x: number; z: number; hadap: number } | null) => void;
   /** pohon hutan yang tertimpa rumah warga ditebang (titik = letak rumah) */
   babat: (titik: { x: number; z: number }[]) => void;
   /** kamera meluncur ke titik ini */
@@ -763,6 +765,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     { id: 'manusiasalju', pos: () => new THREE.Vector3(MANUSIA_SALJU.x, 0, MANUSIA_SALJU.z), r: 2.2, ada: () => acara.natal },
     { id: 'spanduktahun', pos: () => new THREE.Vector3(SPANDUK_TAHUN.x, 0, SPANDUK_TAHUN.z), r: 3, ada: () => acara.tahunBaru !== null },
     { id: 'jalanraya', pos: () => titikRambu, r: 2.8, ada: () => true },
+    { id: 'studio', pos: () => new THREE.Vector3(STUDIO.x, 0, STUDIO.z), r: STUDIO.r + 0.6, ada: () => wilayahKini === 'desa' },
     ...spots.map(s => ({ id: s.id, pos: () => spotPos.get(s.id)!, r: s.tipe === 'rumah' ? 4.2 : 3, ada: () => true })),
     { id: 'gapura', pos: () => new THREE.Vector3(GAPURA_DESA.x, 0, GAPURA_DESA.z), r: 3.4, ada: () => wilayahKini === 'desa' },
     { id: 'gapurapulang', pos: () => new THREE.Vector3(lapangan.gapuraPulang.x, 0, lapangan.gapuraPulang.z), r: 3.4, ada: () => wilayahKini === 'lapangan' },
@@ -855,6 +858,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     putaranMbah += h + jalan;
   });
   let arahMbah = 0.6;
+  let mbahTetap: { x: number; z: number; hadap: number } | null = null;
   function gerakMbah(t: number, dt: number) {
     const w = (t + 4) % putaranMbah;
     const l = langkahMbah.find(q => w >= q.mulai && w < q.mulai + q.henti + q.jalan) ?? langkahMbah[0];
@@ -996,7 +1000,11 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     for (let i = 0; i < N; i++) p.setY(i, 0.6 + ((Math.sin(t * 0.6 + i) + 1) / 2) * 3.5);
     p.needsUpdate = true;
 
-    if (!dikendali) { mbah.animate(t); gerakMbah(t, dt); }
+    if (!dikendali) {
+      mbah.animate(t);
+      if (mbahTetap) { mbah.group.position.set(mbahTetap.x, 0.36, mbahTetap.z); mbah.group.rotation.y = arahMbah = mbahTetap.hadap; } // di lantai pendopo
+      else gerakMbah(t, dt);
+    }
     if (siang && !dikendali) {
       jemuran.animate(t);
       if (takut.aktif()) takut.animate(t, dt);
@@ -1099,7 +1107,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     setCuaca(j) {
       cuacaPaksa = j;
       jenisCuaca = j ?? cuacaKini(jamKini);
-      pengaturCuaca.setJenis(jenisCuaca);
+      pengaturCuaca.setJenis(jenisCuaca, true); // dipaksa (video): langsung berganti, tanpa peralihan setengah menit
       terapkanCuaca();
     },
     cuaca: () => jenisCuaca,
@@ -1328,6 +1336,7 @@ export function createScene(container: HTMLElement, spots: Spot[]): DesaScene {
     tambahan(o, tiapGambar) { scene.add(o); if (tiapGambar) tiapGambarTambahan.push(tiapGambar); },
     rintangan: () => ({ rintangan, spot: titikSpot }),
     halangi(o) { rintanganTambahan.push(o); },
+    mbahDi(tempat) { mbahTetap = tempat; if (!tempat) mbah.group.position.y = 0; },
     babat(titik) {
       for (const h of hutan) {
         const tebang = titik.some(q => Math.hypot(q.x - h.x, q.z - h.z) < 2.4);

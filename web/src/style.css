@@ -567,3 +567,21 @@ body:has(.pita-umpet:not(.pita-pasar):is([hidden])) .pita-pasar { bottom: calc(e
 .daftar-barang .gambar-3d { width: 64px; height: 64px; flex: none; display: grid; place-items: center; border-radius: 12px;
   background: radial-gradient(circle at 50% 40%, rgba(170, 130, 255, 0.28), rgba(20, 14, 30, 0.6) 70%); }
 .daftar-barang .gambar-3d img { width: 64px; height: 64px; display: block; }
+
+/* ---------- Studio Kumpul Arwah ---------- */
+.label-studio {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; pointer-events: auto;
+  padding: 4px 10px; border-radius: 10px; font: inherit; font-size: 10px; line-height: 1.2;
+  background: rgba(24, 16, 10, 0.88); border: 1px solid #a07a4a; color: #e8d2a8; white-space: nowrap;
+}
+.label-studio b { font-size: 12px; color: #fff; }
+.label-studio.on-air { border-color: #ff4a3a; color: #ffc8c0; box-shadow: 0 0 14px rgba(255, 60, 50, 0.5); }
+.label-studio .titik-merah { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: #ff3a2a; animation: kedip-merah 1.2s steps(2) infinite; vertical-align: 0; }
+@keyframes kedip-merah { 50% { opacity: 0.2; } }
+.tanpa-label .label-studio:not(.on-air) { visibility: hidden; }
+.chip.on-air { background: #e0322b; color: #fff; }
+.daftar-segmen { list-style: none; padding: 0; margin: 12px 0 16px; display: flex; flex-direction: column; gap: 8px; }
+.daftar-segmen li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+.daftar-segmen li > span { font-size: 22px; width: 30px; text-align: center; }
+.daftar-segmen b { display: block; }
+.daftar-segmen small { color: var(--muted, #a9a39a); }

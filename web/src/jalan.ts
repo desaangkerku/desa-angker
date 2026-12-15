@@ -6,6 +6,7 @@ import { suara } from './suara';
 import { faseDari, jamWib } from './waktu';
 import { acaraKini } from './acara';
 import { tulisWaktuAcara, type AcaraLapangan } from './lapangan';
+import { sedangSyuting } from './studio';
 
 const KOSONG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const siang = () => faseDari(jamWib()).id === 'siang';
@@ -37,6 +38,9 @@ const TOKOH: Record<string, Tokoh> = {
   jalanraya: { nama: 'Jalan Raya Lama', tombol: 'Lihat', kata: () => ['Dulu ramai. Sekarang yang lewat cuma kabut.', 'KOTA 13 km. Anehnya, dari mana pun selalu 13 km.', 'Lumutnya lebih tua dari Mbah Kunci.'] },
   bakso: { nama: 'Mas Bakso', tombol: 'Beli', kata: () => ['Satu mangkuk, ya? Eh… kamu bisa makan nggak sih?', 'Tiap lewat sini pelanggannya Mbah Kunci doang. Sama kucing.', 'Kemarin ada yang pesan bakso, pas saya noleh orangnya ilang. Mangkuknya juga.', 'Jangan bilang Pak Bono saya mangkal di sini, ya.'] },
   sate: { nama: 'Pak Sate', tombol: 'Pesan', kata: () => ['Sepuluh tusuk, pakai lontong? Bayarnya pakai daun juga boleh, asal bukan daun kuburan.', 'Asapnya wangi, kan? Ocong tadi sampai lompat ke sini.', 'Saya jualan malam karena siang panas. Pelanggan malam di sini… agak dingin tangannya.', 'Kok dari tadi yang beli nggak napak tanah ya…'] },
+  studio: { nama: 'Studio Kumpul Arwah', tombol: 'Intip', kata: () => sedangSyuting()
+    ? ['Ssst! Lagi rekaman. Jangan lewat depan kamera.', 'Tuyul jadi kameramen. Kameranya sering dia bawa kabur.', 'Mbah lagi mendongeng. Apinya ikut dengerin.', 'Mbak Kunti nunggu giliran di papan tulis. Sudah dari tadi.']
+    : ['Sepi. Kru syutingnya lagi istirahat... selamanya.', 'Di papan tulis ada tulisan: "PR: hafalkan 10 mitos".', 'Kata Ocong, dia mau jadi pembawa acara kuis. Belum ada yang setuju.', 'Syutingnya tiap malam, Senin sampai Sabtu, jam 20.00. Jangan bersin pas rekaman.'] },
   kucing: { nama: 'Kucing Hitam', tombol: 'Elus', kata: () => ['Meong.', '(Dia menatap Ocong lama sekali.)', '(Dia mendengkur. Mencurigakan.)'] },
   // Gapura Gaib & Lapangan Gentayangan: tombol dan kalimatnya diatur di pasangJalan (tergantung boleh masuk / ada acara)
   gapura: { nama: 'Gapura Gaib', tombol: 'Lihat', kata: () => [] },

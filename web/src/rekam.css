@@ -186,3 +186,27 @@ body.mode-sampul #rekam-gambar, body.mode-sampul #rekam-panah, body.mode-sampul 
   filter: drop-shadow(0 7px 0 #140b1f) drop-shadow(0 0 22px rgba(255, 90, 110, 0.5)); }
 #rekam-sampul .sampul-teks .baris-1 { color: #fff; }
 #rekam-sampul .sampul-akun { position: absolute; bottom: 92px; left: 0; right: 0; text-align: center; font: 700 22px var(--huruf); color: #fff; text-shadow: 0 2px 6px #000; }
+
+/* Bingkai penjelasan (rekam-bingkai.ts): kartu kertas bergaris kotak di atas, tokoh bercerita di bawahnya */
+#rekam-bingkai { position: fixed; z-index: 38; top: 118px; left: 24px; right: 24px; transform-origin: 50% 0; pointer-events: none;
+  background: #fbf3df; border: 4px solid #140b1f; border-radius: 20px; box-shadow: 0 9px 0 #140b1f, 0 18px 30px rgba(0, 0, 0, 0.45); overflow: hidden; }
+#rekam-bingkai[hidden] { display: none; }
+#rekam-bingkai .bilah { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #1a1226; color: #f0c765; font: 700 14px var(--huruf); letter-spacing: 1.5px; text-transform: uppercase; }
+#rekam-bingkai .bilah .lampu { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; }
+#rekam-bingkai .bilah b { flex: 1; font-weight: 700; }
+#rekam-bingkai .bilah i { font-style: normal; color: #8affd6; }
+#rekam-bingkai .badan { padding: 16px 18px 14px; text-align: center;
+  background-image: linear-gradient(rgba(20, 11, 31, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(20, 11, 31, 0.07) 1px, transparent 1px); background-size: 22px 22px; }
+#rekam-bingkai h2 { margin: 0 0 10px; font: 400 36px/1.08 var(--judul); color: #1a1226; letter-spacing: 0.5px; }
+#rekam-bingkai mark { color: #1a1226; background: linear-gradient(transparent 52%, #8affd6 52%, #8affd6 92%, transparent 92%); padding: 0 4px; }
+#rekam-bingkai .deret { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 4px 0 10px; }
+#rekam-bingkai figure { margin: 0; width: 124px; }
+#rekam-bingkai figure svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 5px 0 rgba(20, 11, 31, 0.18)); }
+#rekam-bingkai figcaption { display: inline-block; margin-top: 2px; padding: 3px 10px 1px; font: 400 17px/1.1 var(--judul); color: #1a1226; background: #ffe066; border: 3px solid #140b1f; border-radius: 9px; letter-spacing: 0.5px; }
+#rekam-bingkai .sambung { width: 46px; flex: none; }
+#rekam-bingkai .sambung svg { width: 100%; display: block; }
+#rekam-bingkai .ket { margin: 0 auto 8px; max-width: 420px; font: 600 20px/1.3 var(--huruf); color: #2c2236; }
+#rekam-bingkai .ket mark { background: linear-gradient(transparent 58%, #ffe066 58%, #ffe066 94%, transparent 94%); }
+#rekam-bingkai small { display: block; font: 500 11px/1.3 ui-monospace, Menlo, monospace; color: #7a6f86; letter-spacing: 0.5px; text-transform: uppercase; }
+body.rekam.ada-bingkai #rekam-teks { top: 74%; }
+body.rekam.ada-bingkai #rekam-ucap { top: calc(76% - 58px); }

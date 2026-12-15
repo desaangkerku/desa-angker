@@ -10,6 +10,12 @@ import { buatKapak, buatPohonTebang } from './proyek';
 import { hitungKavling } from './kavling';
 import { BATU_MAKS, saatBatu } from './rekam-pilihan';
 import { tempatOcong } from './petakumpet';
+import { keDunia } from './studio';
+import { KAMAR, KASUR } from './set-kamar';
+import { PODCAST, KURSI_PODCAST, TURUN_PODCAST } from './set-podcast';
+import { STUDIO } from './tataletak';
+/** Tempat pemain di lokasi studio: di depan tangga pendopo. */
+const STUDIO_DEPAN = keDunia(0, 3.5);
 
 /** tukang = rombongan arwah tukang dari desa sebelah (mandor arwah + 2 pekerja), hanya muncul malam hari */
 export type Siapa = 'mbah' | 'ocong' | 'bono' | 'tukang';
@@ -34,6 +40,9 @@ export const AKSI = {
   intip: 'mengintip dari samping lalu sembunyi lagi',
   sembunyi: 'meringkuk bersembunyi, gemetar',
   pingsan: 'jatuh pingsan terlentang',
+  tidur: 'tidur terlentang di kasur (lokasi kamar), mata terpejam, napas pelan',
+  ketindihan: 'terlentang kaku di kasur (lokasi kamar), mata melotot, gemetar tidak bisa bergerak',
+  bangun_kaget: 'terlentang di kasur lalu terduduk/terlonjak bangun kaget (lokasi kamar)',
   catat: 'menulis di papan jepit (Pak Bono)',
   angkat_kunci: 'mengangkat kunci raksasa yang bersinar (Mbah Kunci)',
   lompat: 'melompat-lompat girang',
@@ -68,6 +77,9 @@ export const LOKASI = {
   warung: { pusat: [-2.6, 16.9], depan: 0.25, teks: 'tepi jalan raya depan gerbang desa, tempat pedagang keliling (Mas Bakso siang, Pak Sate malam) berhenti' },
   umpet: { pusat: [0, 0], depan: 0, teks: 'tempat Ocong ngumpet malam ini di Petak Umpet Ocong (di balik pohon atau rumah; letaknya beda tiap hari)' },
   pasar: { pusat: [700, -1.6], depan: 0, teks: 'Pasar Ghaib di Lapangan Gentayangan (lewat Gapura Gaib): dua lapak berlampion di depan panggung, Tuyul Juragan jualan topi dan mahkota, Mbak Kunti jualan lentera, kunang-kunang, kelelawar; spanduk panggung bertuliskan Pasar Ghaib' },
+  studio: { pusat: [STUDIO_DEPAN.x, STUDIO_DEPAN.z], depan: STUDIO.hadap, teks: 'depan Studio Kumpul Arwah: pendopo joglo kayu di samping Gapura Gaib dekat sungai, tempat Mbah dan para hantu syuting video YouTube; di dalamnya api unggun dan kursi goyang Mbah, papan kuis MITOS / FAKTA, papan tulis Kelas Malam; lampu ON AIR menyala' },
+  podcast: { pusat: [PODCAST.x, PODCAST.z - 0.45], depan: 0, teks: 'set podcast Kumpul Arwah (bukan di desa): Mbah dan tamunya duduk di balik meja siaran dengan mic, papan neon KUMPUL ARWAH PODCAST, lampu ON AIR, rak lilin. Aksi yang cocok: bicara, angguk, tertawa, geleng, kaget, tunjuk, diam' },
+  kamar: { pusat: [KAMAR.x + 0.4, KAMAR.z + 0.2], depan: 0, teks: 'kamar tidur malam hari (set video, bukan di desa): kasur, jendela dengan bulan purnama, jam dinding pukul 3, lampu tidur, pintu kayu' },
   lapangan: { pusat: [700, -8.4], depan: 0, teks: 'Lapangan Gentayangan, wilayah acara para arwah: lahan kosong berkabut, panggung bambu "DISEWAKAN", obor, ayunan bergoyang sendiri' },
 } as const;
 /** Lokasi "umpet" = tempat Ocong ngumpet pada tanggal itu (sama dengan di web), kamera dari depan persembunyiannya. */
@@ -83,7 +95,11 @@ const KAVLING: [number, number][] = hitungKavling().rawa.slice(0, 6).map(k => [k
 const RUMAH_PER_ADEGAN = 3;
 export type Lokasi = keyof typeof LOKASI;
 
-export interface Pemain { siapa: Siapa; aksi: Aksi }
+/** posisi / dari: letak di lokasi [ke kanan, ke depan] dalam meter dari pusat lokasi (bawaan: diatur otomatis);
+ *  dari = titik mulai berjalan untuk aksi masuk / jalan (misalnya dari pintu kamar). */
+export interface Pemain { siapa: Siapa; aksi: Aksi; posisi?: [number, number]; dari?: [number, number] }
+/** Aksi berbaring di kasur (lokasi yang punya kasur). */
+const REBAH: Aksi[] = ['tidur', 'ketindihan', 'bangun_kaget'];
 
 interface Pose { p: THREE.Vector3; r: THREE.Euler; s: THREE.Vector3 }
 interface Aktor {
@@ -311,6 +327,14 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
       if (x.aksi === 'kabur') a.ke.copy(jalurLapang(tempatnya, sisi, [9, 7, 5], -0.45));
       if (x.aksi === 'tebang' && x.siapa === 'bono') { a.ke.copy(pohon.group.userData.bono); a.dari.copy(a.ke); }
       if (x.aksi === 'curiga') { a.dari.copy(tempatnya).addScaledVector(kanan, sisi * 1.6); }
+      const titik = (v: [number, number]) => pusat.clone().addScaledVector(kanan, v[0]).addScaledVector(depan, v[1]);
+      if (x.posisi) { a.ke.copy(titik(x.posisi)); if (!x.dari && !['masuk', 'jalan'].includes(x.aksi)) a.dari.copy(a.ke); }
+      if (x.dari) a.dari.copy(titik(x.dari));
+      if (lokasi === 'podcast' && !x.posisi) { // duduk di kursi: Mbah tuan rumah di kiri, tamu di kanan
+        const [kx, kz] = KURSI_PODCAST[x.siapa === 'mbah' ? 0 : 1];
+        a.ke.set(PODCAST.x + kx, 0, PODCAST.z + kz); a.dari.copy(a.ke);
+      }
+      if (REBAH.includes(x.aksi) && lokasi === 'kamar') { a.ke.set(KAMAR.x + KASUR.x, 0, KAMAR.z + KASUR.z); a.dari.copy(a.ke); }
       if (x.aksi === 'menakuti') { // meloncat dari samping (atau dari jemuran) ke depan tokoh lain
         const korban = berdiri.find(y => y.siapa !== x.siapa);
         a.dari.copy(lokasi === 'jemuran' ? gulingPos.clone().setY(0) : tempatnya.clone().addScaledVector(kanan, sisi * 2.5));
@@ -320,7 +344,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
       a.dari.y = a.ke.y = 0;
     });
     // jangan berdempetan: dorong tokoh yang terlalu dekat satu sama lain
-    const tegak = berdiri.map(x => aktor[x.siapa]).filter(a => a.aksi !== 'menakuti');
+    const tegak = berdiri.map(x => aktor[x.siapa]).filter(a => a.aksi !== 'menakuti' && !REBAH.includes(a.aksi) && !berdiri.find(y => y.siapa === a.siapa)?.posisi);
     const menebang = aktor.bono.tampil && aktor.bono.aksi === 'tebang';
     for (let n = 0; n < 3; n++) for (const a of tegak) for (const b of tegak) {
       if (a === b) continue;
@@ -337,6 +361,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
       const keKamera = kameraDari ? sudutKe(a.ke, kameraDari) : L.depan;
       const keLawan = sasaran ? sudutKe(a.ke, sasaran) : keKamera;
       a.hadap = keKamera + beda(keKamera, keLawan) * (['tunjuk', 'curiga', 'menakuti', 'kaget', 'gemetar'].includes(x.aksi) ? 0.75 : 0.35);
+      if (REBAH.includes(x.aksi) && lokasi === 'kamar') a.hadap = KASUR.hadap;
       if (x.aksi === 'tebang' && x.siapa === 'bono') { // menghadap pohon, sedikit menyerong ke kamera supaya wajahnya terlihat
         const kePohon = sudutKe(a.ke, pohon.group.position);
         a.hadap = kePohon + beda(kePohon, keKamera) * 0.5;
@@ -398,13 +423,40 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
   function kepala(s: Siapa, ke = new THREE.Vector3()) {
     if (s === 'ocong' && nyamar && !aktor.ocong.tampil) return ke.copy(gulingPos);
     const a = aktor[s];
+    if (a.tampil && REBAH.includes(a.aksi)) { // berbaring: bidik antara kepala dan dada, supaya yang menindih ikut terlihat
+      a.akar.updateMatrixWorld(true);
+      const kaki = a.akar.getWorldPosition(new THREE.Vector3());
+      return a.kepala.getWorldPosition(ke).lerp(kaki, 0.3).setY(KASUR.tinggi + 0.9);
+    }
     return ke.set(a.akar.position.x, a.akar.position.y + a.kepalaY * (a.akar.scale.y / a.skala), a.akar.position.z);
+  }
+  /** kepala tokoh yang berbaring di kasur (dihitung dari pose rebah walau gambar belum digerakkan) */
+  function kepalaRebah(s: Siapa) {
+    const a = aktor[s], o = new THREE.Object3D();
+    o.position.set(a.ke.x, KASUR.tinggi, a.ke.z);
+    o.rotation.order = 'YXZ';
+    o.rotation.set(-Math.PI / 2, a.hadap, 0);
+    o.scale.setScalar(a.skala);
+    o.updateMatrixWorld(true);
+    return new THREE.Vector3(0, (a.kepalaY / a.skala) * 0.85, 0).applyMatrix4(o.matrixWorld).lerp(o.position, 0.3).setY(KASUR.tinggi + 0.9);
+  }
+  /** tokoh sedang berbaring di kasur? */
+  const rebahan = (s: Siapa) => aktor[s].tampil && REBAH.includes(aktor[s].aksi) && lokasi === 'kamar';
+  /** titik dada tokoh yang berbaring (tempat "sesuatu" duduk saat ketindihan) */
+  function dada(s: Siapa) {
+    if (!rebahan(s) || aktor[s].aksi === 'bangun_kaget') return null;
+    const a = aktor[s];
+    a.akar.updateMatrixWorld(true);
+    const kaki = a.akar.getWorldPosition(new THREE.Vector3()), kpl = a.kepala.getWorldPosition(new THREE.Vector3());
+    return kaki.lerp(kpl, 0.5).setY(KASUR.tinggi + 0.5); // di antara kaki dan kepala, di atas badan
   }
   const tampil = (s: Siapa) => aktor[s].tampil || (s === 'ocong' && nyamar);
   /** Titik awal dan akhir tokoh di adegan ini (untuk memilih sudut kamera yang tidak terhalang). */
   const lintasan = (s: Siapa): [THREE.Vector3, THREE.Vector3] => s === 'ocong' && nyamar && !aktor.ocong.tampil
     ? [gulingPos.clone(), gulingPos.clone()]
-    : [aktor[s].dari.clone().setY(aktor[s].kepalaY), aktor[s].ke.clone().setY(aktor[s].kepalaY)];
+    : aktor[s].tampil && REBAH.includes(aktor[s].aksi) ? [kepalaRebah(s), kepalaRebah(s)]
+    : [aktor[s].dari.clone().setY(aktor[s].kepalaY - duduk()), aktor[s].ke.clone().setY(aktor[s].kepalaY - duduk())];
+  function duduk() { return lokasi === 'podcast' ? TURUN_PODCAST : 0; }
 
   /** Gerakkan semua tokoh. lokal = detik sejak adegan mulai, lama = panjang adegan, bicara = 0..1 besar mulut. */
   function gerak(t: number, lokal: number, lama: number, kamera: THREE.Vector3, bicara: Partial<Record<Siapa, number>>) {
@@ -413,7 +465,10 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
       // Ocong di dalam guling: mata terpejam, sesekali melirik ke kamera
       if (nyamar && jemuran.isi) jemuran.isi.kedip?.((lokal % 3.2) > 2.1 && (lokal % 3.2) < 2.9 ? 1 : 0);
     }
-    for (const a of Object.values(aktor)) if (a.tampil) gerakAktor(a, t, lokal, lama, kamera, bicara[a.siapa] ?? 0);
+    for (const a of Object.values(aktor)) if (a.tampil) {
+      gerakAktor(a, t, lokal, lama, kamera, bicara[a.siapa] ?? 0);
+      if (lokasi === 'podcast') a.akar.position.y -= TURUN_PODCAST; // duduk: badan bawah di balik meja
+    }
     const membangun = aktor.tukang.tampil && aktor.tukang.aksi === 'bangun';
     // rumah naik satu per satu selama adegan "bangun" (dipercepat seperti timelapse)
     const jadi = membangun ? rumahAwal + (rumahTarget - rumahAwal) * batas((lokal - 0.3) / Math.max(1, lama - 0.8)) : rumahTarget;
@@ -514,6 +569,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
     if (a.papan) a.papan.visible = a.aksi !== 'tebang'; // papan jepit disimpan dulu saat memegang kapak
     const ak = a.akar, k = a.skala, p01 = batas(lokal / lama), b = a.badan, kp = a.kepala;
     ak.position.copy(a.ke);
+    ak.rotation.order = 'XYZ';
     ak.rotation.set(0, a.hadap, 0);
     ak.scale.setScalar(k);
     a.kedip?.(t + (a.siapa === 'mbah' ? 1.5 : a.siapa === 'bono' ? 0.8 : 0));
@@ -531,6 +587,12 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
         if (a.kiri) a.kiri.rotation.set(-0.6 * maju, 0, 2.2 * kiri);
         if (a.kanan) a.kanan.rotation.set(-0.6 * maju, 0, -2.2 * kanan);
       }
+    };
+    const rebah = (k = 1) => { // berbaring di kasur: kepala ke bantal, wajah menghadap langit-langit (k 0..1)
+      ak.rotation.order = 'YXZ';
+      ak.rotation.set(-Math.PI / 2 * k, a.hadap, 0);
+      ak.position.y = KASUR.tinggi * Math.min(1, k * 4);
+      if (k < 1) ak.position.y = KASUR.tinggi; // duduk di tepi kasur
     };
     const lihatKe = (sasaran: THREE.Vector3 | null, kuat = 1) => { // kepala menoleh ke sasaran (dalam batas leher)
       if (!sasaran) return;
@@ -739,6 +801,33 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
         if (q >= 1) kp.rotation.z = Math.sin(t * 3) * 0.1;
         break;
       }
+      case 'tidur': { // terlentang di kasur, mata terpejam, dada naik-turun pelan
+        rebah();
+        a.kedip?.(0);
+        b.scale.z *= 1 + Math.sin(t * 1.6) * 0.03;
+        kp.rotation.z = Math.sin(t * 0.5) * 0.08;
+        break;
+      }
+      case 'ketindihan': { // terlentang kaku: mata melotot, gemetar halus, mulut berusaha teriak tanpa suara
+        rebah();
+        a.kedip?.(1);
+        a.kaget?.(true);
+        b.position.x += Math.sin(t * 63) * 0.012;
+        kp.rotation.y = Math.sin(t * 47) * 0.05;
+        kp.rotation.z = Math.sin(t * 2.3) * 0.12; // melirik panik ke kiri-kanan
+        lengan(0.05, 0.05);
+        mulut = 0.25 + Math.abs(Math.sin(t * 9)) * 0.25;
+        break;
+      }
+      case 'bangun_kaget': { // terlonjak dari terlentang ke duduk tegak, lalu gemetar
+        const q = batas((lokal - 0.35) / 0.28), naik = 1 - (1 - q) * (1 - q);
+        rebah(1 - naik * 0.7); // terduduk di kasur (tidak sampai berdiri, supaya kepalanya tetap di layar)
+        a.kedip?.(1);
+        a.kaget?.(q > 0);
+        if (q > 0) { ak.position.y += Math.sin(q * Math.PI) * 0.35; lengan(0.9 * naik, 0.9 * naik); mulut = 0.9; }
+        if (q >= 1) { b.position.x += Math.sin(t * 60) * 0.03; }
+        break;
+      }
       case 'catat': {
         lihatKe(null);
         kp.rotation.x += 0.35 + Math.sin(t * 1.5) * 0.05;
@@ -856,12 +945,13 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
   const wajah = (s: Siapa) => {
     const a = aktor[s];
     if (s === 'ocong' && nyamar && !a.tampil) return jemuran.group.rotation.y;
+    if (rebahan(s)) return LOKASI.kamar.depan; // wajahnya menghadap ke atas: kamera dari depan set
     return a.dari.distanceTo(a.ke) > 0.5 && a.aksi !== 'menakuti' ? sudutKe(a.dari, a.ke) : a.hadap;
   };
   /** Properti video yang bisa menutupi kamera: pohon proyek selama masih tegak. */
   const penghalang = () => tebangLalu ? [] : [{ x: pohon.group.position.x, z: pohon.group.position.z, r: 1.1, tinggi: 3.6 }];
   /** batu keramat yang sudah berdiri sejak awal video */
   const mulaiBatu = (n: number) => { batuAwal = batuTarget = THREE.MathUtils.clamp(Math.round(n), 0, batu.length); };
-  return { adegan, gerak, kepala, tampil, lintasan, wajah, penghalang, mulaiBatu, aktor: (s: Siapa) => aktor[s] };
+  return { adegan, gerak, kepala, tampil, lintasan, wajah, penghalang, mulaiBatu, rebahan, dada, aktor: (s: Siapa) => aktor[s] };
 }
 export type Panggung = ReturnType<typeof buatPanggung>;

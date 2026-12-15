@@ -21,6 +21,7 @@ import { pasangRumahWarga } from './rumahwarga';
 import { pasangEnergi } from './energi';
 import { pasangPetakUmpet, ocongNgumpet } from './petakumpet';
 import { pasangPasar, PUSAT_PASAR } from './pasar';
+import { pasangStudio, SEGMEN, SYUTING, YOUTUBE_KUMPUL_ARWAH, sedangSyuting, keDunia } from './studio';
 import { KATALOG, PASAR, barangById, jadwalPasar, pasarBuka, pasarBerikutnya, type Slot } from './aksesori';
 import { GAPURA } from './tataletak';
 import { gambarAksesori } from './pratinjau';
@@ -257,6 +258,7 @@ petakUmpet.onKetemu(h => {
 });
 // Pasar Ghaib: malam Selasa, malam Jumat, malam Sabtu (Senin, Kamis, Jumat 18.00–24.00 WIB) di utara alun-alun
 const pasar = pasangPasar(scene, () => openTab('pasar'));
+const studio = pasangStudio(scene, () => openTab('studio'));
 const pitaPasar = document.createElement('button');
 pitaPasar.className = 'pita-umpet pita-pasar';
 pitaPasar.hidden = true;
@@ -371,7 +373,22 @@ const renderers: Record<string, () => void> = {
   kartu: renderKartu,
   blok: renderBlok,
   pasar: renderPasar,
+  studio: renderStudio,
 };
+
+// ---------- Studio Kumpul Arwah ----------
+function renderStudio() {
+  const hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const onAir = studio.syuting() || sedangSyuting();
+  const yt = YOUTUBE_KUMPUL_ARWAH
+    ? `<a class="btn" href="${YOUTUBE_KUMPUL_ARWAH}" target="_blank" rel="noopener">▶ Tonton di YouTube</a>`
+    : `<button class="btn-ghost" disabled>▶ Channel YouTube segera tayang</button>`;
+  sheetBody.innerHTML = `<h2>🎬 Studio Kumpul Arwah</h2>
+    <p>${onAir ? '<span class="chip on-air">● ON AIR</span> Mbah dan kru lagi syuting. Jangan berisik ya.' : 'Tempat Mbah Kunci dan para hantu merekam video untuk channel YouTube <b>Kumpul Arwah</b>.'}</p>
+    <p class="muted">Syuting tiap malam ${hari[0]}–${hari[5]}, jam ${SYUTING.mulai}.00–${SYUTING.selesai}.00 WIB. Minggu kru libur.</p>
+    <ul class="daftar-segmen">${SEGMEN.map(g => `<li><span>${g.ikon}</span><div><b>${g.nama}</b><small>${g.ket}</small></div></li>`).join('')}</ul>
+    ${yt}`;
+}
 
 document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach(btn => {
   btn.addEventListener('click', () => openTab(btn.dataset.tab!));
@@ -1284,6 +1301,11 @@ async function jalankanDemo(halaman: string) {
       await tunggu(1200);
       scene.ucap('saya', 'Mahkota baru, kelelawar baru 😎');
     }
+  } else if (halaman === 'studio') {
+    studio.paksa(true);
+    await tunggu(400);
+    const d = keDunia(0.4, 9), l = keDunia(0, 0.2), k = scene.kameraKini();
+    k.pos.set(d.x, 4.6, d.z); k.lihat.set(l.x, 1.5, l.z);
   } else if (halaman === 'energi') {
     const p = energi.pamer();
     scene.fokusKe(p.x, p.z, true);
