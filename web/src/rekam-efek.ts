@@ -34,7 +34,7 @@ export class EfekLayar {
   gerak(lokal: number, sisa: number, t: number, filterLain: string) {
     const a = this.a;
     if (!a) return;
-    const dur = a.transisi === 'hitam' || a.transisi === 'asap' ? 0.7 : a.transisi === 'glitch' ? 0.4 : 0.42;
+    const dur = a.transisi === 'mundur' ? 1.1 : a.transisi === 'hitam' || a.transisi === 'asap' ? 0.7 : a.transisi === 'glitch' ? 0.4 : 0.42;
     const q = keluarHalus(batas(lokal / dur)), m = 1 - q;
     let tx = 0, ty = 0, skala = 1, putar = 0, blur = 0;
     const filter: string[] = [];
@@ -60,6 +60,14 @@ export class EfekLayar {
       case 'lingkaran': klip = q < 1 ? `circle(${(q * 85).toFixed(1)}% at 50% 42%)` : ''; break;
       case 'hitam': tirai = m; break;
       case 'asap': tirai = m * 0.92; warnaTirai = '#e9f3f0'; blur = m * 6; break;
+      case 'mundur': // kaset diputar mundur: gambar bergeser patah-patah, warna kacau, garis-garis
+        if (lokal < 1.1) {
+          const k = Math.floor(lokal * 24);
+          tx = ((k * 29) % 9 - 4) * 0.9 * m; ty = ((k * 17) % 7 - 3) * 0.7 * m; skala += m * 0.08;
+          filter.push(`saturate(${1 + m * 1.2})`, `hue-rotate(${((k * 47) % 120) * m}deg)`, `contrast(${1 + 0.4 * m})`);
+          klip = k % 5 === 0 ? `inset(${(k * 11) % 30}% 0 ${(k * 7) % 25}% 0)` : '';
+        }
+        break;
     }
     // zoom digital sepanjang adegan
     const p = batas(lokal / a.detik);

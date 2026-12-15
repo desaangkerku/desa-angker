@@ -1,5 +1,6 @@
 // Gambar ilustrasi untuk video (gaya stiker): digambar dengan kode, jadi gratis dan gayanya seragam.
 // Nama-nama di sini juga dipakai bot Telegram (supabase/functions/telegram, GAMBAR) saat menyusun rencana video.
+import { WAYANG } from './rekam-wayang';
 const G = '#1a1226'; // garis tepi
 const garis = `stroke="${G}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"`;
 const judul = `font-family="Luckiest Guy, Fredoka, sans-serif"`;
@@ -122,6 +123,7 @@ export const GAMBAR: Record<string, (label: string) => string> = {
     <path d="M40 132 a60 60 0 0 1 120 0z" fill="#ffcc33" ${garis}/>
     <rect x="91" y="72" width="18" height="60" rx="6" fill="#ffdb66" ${garis} stroke-width="4"/>
     <rect x="22" y="128" width="156" height="22" rx="11" fill="#ffcc33" ${garis}/>`,
+  ...WAYANG, // set wayang untuk kartu Dongeng Mbah (rekam-wayang.ts)
   tanya: () => `<text x="100" y="168" text-anchor="middle" ${judul} font-size="170" fill="#7affd0" stroke="${G}" stroke-width="10" paint-order="stroke">?</text>`,
 };
 

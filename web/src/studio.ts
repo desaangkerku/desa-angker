@@ -40,8 +40,14 @@ export function keDunia(lx: number, lz: number) {
 }
 /** Tempat Mbah saat syuting: di samping api unggun, menghadap kamera. */
 export const TEMPAT_MBAH = { ...keDunia(-1.35, 0.9), hadap: STUDIO.hadap };
+/** Tempat pemain di DALAM pendopo (koordinat setempat studio): set Dongeng (api unggun) dan set Kelas Malam (papan tulis). */
+export const TEMPAT_DALAM = {
+  unggun: { pusat: [-2.1, 0.95], mbah: [-1.4, 0.85], lain: [-2.75, 1.0] },
+  kelas: { pusat: [2.25, 0.55], mbah: [2.8, 0.5], lain: [1.75, 0.55] },
+} as const;
 
-const LANTAI = 0.36;
+/** tinggi lantai pendopo dari tanah */
+export const LANTAI = 0.36;
 
 function buatPendopo() {
   const g = new THREE.Group(), kayu = m(0x5b3d26), kayuMuda = m(0x8a6440), genteng = m(0x8a3f2c, { side: THREE.DoubleSide }), gentengTua = m(0x6a2f22, { side: THREE.DoubleSide });
@@ -49,8 +55,9 @@ function buatPendopo() {
   mesh(g, new THREE.BoxGeometry(7.0, 0.06, 5.0), kayuMuda, [0, LANTAI + 0.03, 0]); // lantai papan
   mesh(g, new THREE.BoxGeometry(2.2, 0.18, 0.6), m(0x7a6a58), [0, 0.09, 2.95]); // tangga depan
   for (const x of [-3.4, -1.2, 1.2, 3.4]) for (const z of [-2.4, 2.4]) {
-    mesh(g, new THREE.CylinderGeometry(0.09, 0.11, 3.0, 8), kayu, [x, LANTAI + 1.5, z]);
-    mesh(g, new THREE.BoxGeometry(0.3, 0.14, 0.3), m(0x6a5a4a), [x, LANTAI + 0.07, z]); // umpak tiang
+    const t = mesh(g, new THREE.CylinderGeometry(0.09, 0.11, 3.0, 8), kayu, [x, LANTAI + 1.5, z]);
+    const u = mesh(g, new THREE.BoxGeometry(0.3, 0.14, 0.3), m(0x6a5a4a), [x, LANTAI + 0.07, z]); // umpak tiang
+    if (z > 0) t.name = u.name = 'tiangDepan'; // disembunyikan perekam saat kamera masuk ke dalam pendopo
   }
   for (const z of [-2.4, 2.4]) mesh(g, new THREE.BoxGeometry(7.1, 0.16, 0.16), kayu, [0, LANTAI + 3.05, z]);
   for (const x of [-3.4, 3.4]) mesh(g, new THREE.BoxGeometry(0.16, 0.16, 5.0), kayu, [x, LANTAI + 3.05, 0]);
@@ -63,6 +70,7 @@ function buatPendopo() {
   // papan nama berdiri di depan pendopo, terbaca dari kamera peta
   const plang = new THREE.Group();
   plang.position.set(3.4, 0, 4.6);
+  plang.name = 'plang';
   g.add(plang);
   for (const x of [-1.05, 1.05]) mesh(plang, new THREE.CylinderGeometry(0.06, 0.07, 1.7, 6), kayu, [x, 0.85, 0]);
   const papan = mesh(plang, new THREE.BoxGeometry(2.3, 0.7, 0.08), kayu, [0, 1.35, 0]);
@@ -131,16 +139,17 @@ function buatKelas(g: THREE.Group) {
   set.position.set(2.2, LANTAI + 0.03, -0.6);
   g.add(set);
   const kayu = m(0x6b4a2e);
-  for (const x of [-0.85, 0.85]) mesh(set, new THREE.BoxGeometry(0.07, 1.9, 0.07), kayu, [x, 0.95, 0]);
-  mesh(set, new THREE.BoxGeometry(1.85, 1.15, 0.08), kayu, [0, 1.35, 0.02]);
-  const papan = mesh(set, new THREE.BoxGeometry(1.7, 1.0, 0.04), m(0x24402f), [0, 1.35, 0.06]);
+  // papan dipasang tinggi supaya tetap terlihat di atas kepala Mbah dan murid yang berdiri di depannya
+  for (const x of [-0.85, 0.85]) mesh(set, new THREE.BoxGeometry(0.07, 2.6, 0.07), kayu, [x, 1.3, 0]);
+  mesh(set, new THREE.BoxGeometry(1.85, 1.15, 0.08), kayu, [0, 2.05, 0.02]);
+  const papan = mesh(set, new THREE.BoxGeometry(1.7, 1.0, 0.04), m(0x24402f), [0, 2.05, 0.06]);
   tulisan(papan, 1.7, 1.0, 0.025, '#24402f', [
     { teks: 'KELAS MALAM', y: 0.2, besar: 0.17, warna: '#f2efe8' },
     { teks: 'Kenapa kita ketindihan?', y: 0.42, besar: 0.11, warna: '#e9e3c8' },
     { teks: 'otak bangun → badan tidur', y: 0.62, besar: 0.1, warna: '#fac775' },
     { teks: 'PR: hafalkan 10 mitos', y: 0.84, besar: 0.09, warna: '#cfd8c8' },
   ]);
-  mesh(set, new THREE.BoxGeometry(1.7, 0.04, 0.1), kayu, [0, 0.83, 0.1]); // tempat kapur
+  mesh(set, new THREE.BoxGeometry(1.7, 0.04, 0.1), kayu, [0, 1.53, 0.1]); // tempat kapur
   for (const [x, z] of [[-0.45, 1.1], [0.45, 1.25]]) {
     mesh(set, new THREE.BoxGeometry(0.6, 0.06, 0.32), kayu, [x, 0.4, z]);
     for (const dx of [-0.25, 0.25]) mesh(set, new THREE.BoxGeometry(0.05, 0.4, 0.28), kayu, [x + dx, 0.2, z]);
@@ -160,12 +169,13 @@ function buatKru(g: THREE.Group) {
   mesh(kamera, new THREE.CylinderGeometry(0.17, 0.17, 0.05, 14), m(0x3a3a3a), [0, 1.84, 0.12], [1, 1, 1], [0, 0, Math.PI / 2]);
   const merah = mesh(kamera, bola(0.035), glow(0xff2a2a, 2), [0.16, 1.66, 0.28]);
   void badan;
-  const sorot: THREE.Mesh[] = [];
+  const sorot: THREE.Mesh[] = [], tiangSorot: THREE.Group[] = [];
   for (const [x, z, r] of [[2.0, 3.9, Math.PI + 0.4], [-2.0, 3.9, Math.PI - 0.4]] as const) {
     const l = new THREE.Group();
     l.position.set(x, 0, z);
     l.rotation.y = r;
     g.add(l);
+    tiangSorot.push(l);
     for (let i = 0; i < 3; i++) mesh(l, new THREE.CylinderGeometry(0.02, 0.025, 1.9, 5), m(0x2a2a2a), [0, 0.9, 0], [1, 1, 1], [0.15, (i * Math.PI * 2) / 3, 0]);
     mesh(l, new THREE.CylinderGeometry(0.2, 0.26, 0.4, 12), m(0x2a2a2a), [0, 1.95, 0], [1, 1, 1], [Math.PI / 2 - 0.25, 0, 0]);
     sorot.push(mesh(l, new THREE.CircleGeometry(0.21, 16), glow(0xfff1c8, 0.15), [0, 1.9, 0.205], [1, 1, 1], [-0.25, 0, 0]));
@@ -182,7 +192,7 @@ function buatKru(g: THREE.Group) {
   const cahayaOnAir = new THREE.PointLight(0xff3030, 0, 4, 2);
   cahayaOnAir.position.set(0, 2.45, 0.4);
   tiang.add(cahayaOnAir);
-  return { kamera, merah, sorot, nyala, padam, cahayaOnAir };
+  return { kamera, merah, sorot, tiangSorot, tiang, nyala, padam, cahayaOnAir };
 }
 
 export function pasangStudio(scene: DesaScene, buka: () => void) {
@@ -269,5 +279,10 @@ export function pasangStudio(scene: DesaScene, buka: () => void) {
     rekam(syuting: boolean) { modeRekam = syuting; paksa = syuting; syutingKini = null; },
     /** papan jawaban kuis Mitos atau Fakta yang menyala (null = padam semua) */
     kuis(v: 'mitos' | 'fakta' | null) { if (v !== jawaban) { jawaban = v; jawabSejak = waktu; } },
+    /** perekam: adegan di dalam pendopo, lampu sorot di depan disembunyikan supaya tidak menghalangi kamera */
+    dalam(ya: boolean) {
+      for (const l of [...kru.tiangSorot, kru.tiang, akar.getObjectByName('plang')]) if (l) l.visible = !ya;
+      akar.traverse(o => { if (o.name === 'tiangDepan') o.visible = !ya; });
+    },
   };
 }

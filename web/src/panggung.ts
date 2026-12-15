@@ -10,7 +10,7 @@ import { buatKapak, buatPohonTebang } from './proyek';
 import { hitungKavling } from './kavling';
 import { BATU_MAKS, saatBatu } from './rekam-pilihan';
 import { tempatOcong } from './petakumpet';
-import { keDunia } from './studio';
+import { keDunia, LANTAI, TEMPAT_DALAM } from './studio';
 import { KAMAR, KASUR } from './set-kamar';
 import { PODCAST, KURSI_PODCAST, TURUN_PODCAST } from './set-podcast';
 import { STUDIO } from './tataletak';
@@ -77,6 +77,8 @@ export const LOKASI = {
   warung: { pusat: [-2.6, 16.9], depan: 0.25, teks: 'tepi jalan raya depan gerbang desa, tempat pedagang keliling (Mas Bakso siang, Pak Sate malam) berhenti' },
   umpet: { pusat: [0, 0], depan: 0, teks: 'tempat Ocong ngumpet malam ini di Petak Umpet Ocong (di balik pohon atau rumah; letaknya beda tiap hari)' },
   pasar: { pusat: [700, -1.6], depan: 0, teks: 'Pasar Ghaib di Lapangan Gentayangan (lewat Gapura Gaib): dua lapak berlampion di depan panggung, Tuyul Juragan jualan topi dan mahkota, Mbak Kunti jualan lentera, kunang-kunang, kelelawar; spanduk panggung bertuliskan Pasar Ghaib' },
+  unggun: { pusat: [keDunia(...TEMPAT_DALAM.unggun.pusat).x, keDunia(...TEMPAT_DALAM.unggun.pusat).z], depan: STUDIO.hadap, teks: 'di dalam Studio Kumpul Arwah, depan api unggun dan kursi goyang Mbah (set Dongeng Mbah). Aksi yang cocok: bicara, angguk, geleng, kaget, gemetar, tunjuk, tertawa, angkat_kunci, diam' },
+  kelas: { pusat: [keDunia(...TEMPAT_DALAM.kelas.pusat).x, keDunia(...TEMPAT_DALAM.kelas.pusat).z], depan: STUDIO.hadap, teks: 'di dalam Studio Kumpul Arwah, depan papan tulis Kelas Malam; Mbak Kunti berdiri di samping papan. Aksi yang cocok: bicara, tunjuk, angguk, geleng, kaget, tertawa, diam' },
   studio: { pusat: [STUDIO_DEPAN.x, STUDIO_DEPAN.z], depan: STUDIO.hadap, teks: 'depan Studio Kumpul Arwah: pendopo joglo kayu di samping Gapura Gaib dekat sungai, tempat Mbah dan para hantu syuting video YouTube; di dalamnya api unggun dan kursi goyang Mbah, papan kuis MITOS / FAKTA, papan tulis Kelas Malam; lampu ON AIR menyala' },
   podcast: { pusat: [PODCAST.x, PODCAST.z - 0.45], depan: 0, teks: 'set podcast Kumpul Arwah (bukan di desa): Mbah dan tamunya duduk di balik meja siaran dengan mic, papan neon KUMPUL ARWAH PODCAST, lampu ON AIR, rak lilin. Aksi yang cocok: bicara, angguk, tertawa, geleng, kaget, tunjuk, diam' },
   kamar: { pusat: [KAMAR.x + 0.4, KAMAR.z + 0.2], depan: 0, teks: 'kamar tidur malam hari (set video, bukan di desa): kasur, jendela dengan bulan purnama, jam dinding pukul 3, lampu tidur, pintu kayu' },
@@ -334,6 +336,10 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
         const [kx, kz] = KURSI_PODCAST[x.siapa === 'mbah' ? 0 : 1];
         a.ke.set(PODCAST.x + kx, 0, PODCAST.z + kz); a.dari.copy(a.ke);
       }
+      if ((lokasi === 'unggun' || lokasi === 'kelas') && !x.posisi) { // di dalam pendopo: Mbah di samping set, tokoh lain di seberangnya
+        const t = TEMPAT_DALAM[lokasi], [lx, lz] = x.siapa === 'mbah' ? t.mbah : t.lain, p = keDunia(lx, lz);
+        a.ke.set(p.x, 0, p.z); a.dari.copy(a.ke);
+      }
       if (REBAH.includes(x.aksi) && lokasi === 'kamar') { a.ke.set(KAMAR.x + KASUR.x, 0, KAMAR.z + KASUR.z); a.dari.copy(a.ke); }
       if (x.aksi === 'menakuti') { // meloncat dari samping (atau dari jemuran) ke depan tokoh lain
         const korban = berdiri.find(y => y.siapa !== x.siapa);
@@ -456,7 +462,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
     ? [gulingPos.clone(), gulingPos.clone()]
     : aktor[s].tampil && REBAH.includes(aktor[s].aksi) ? [kepalaRebah(s), kepalaRebah(s)]
     : [aktor[s].dari.clone().setY(aktor[s].kepalaY - duduk()), aktor[s].ke.clone().setY(aktor[s].kepalaY - duduk())];
-  function duduk() { return lokasi === 'podcast' ? TURUN_PODCAST : 0; }
+  function duduk() { return lokasi === 'podcast' ? TURUN_PODCAST : lokasi === 'unggun' || lokasi === 'kelas' ? -LANTAI : 0; }
 
   /** Gerakkan semua tokoh. lokal = detik sejak adegan mulai, lama = panjang adegan, bicara = 0..1 besar mulut. */
   function gerak(t: number, lokal: number, lama: number, kamera: THREE.Vector3, bicara: Partial<Record<Siapa, number>>) {
@@ -467,7 +473,7 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
     }
     for (const a of Object.values(aktor)) if (a.tampil) {
       gerakAktor(a, t, lokal, lama, kamera, bicara[a.siapa] ?? 0);
-      if (lokasi === 'podcast') a.akar.position.y -= TURUN_PODCAST; // duduk: badan bawah di balik meja
+      a.akar.position.y -= duduk(); // podcast: duduk, badan bawah di balik meja; pendopo: berdiri di atas lantai panggung
     }
     const membangun = aktor.tukang.tampil && aktor.tukang.aksi === 'bangun';
     // rumah naik satu per satu selama adegan "bangun" (dipercepat seperti timelapse)

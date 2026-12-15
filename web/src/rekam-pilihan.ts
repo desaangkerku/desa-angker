@@ -13,6 +13,7 @@ export const TRANSISI = {
   lingkaran: 'lubang lingkaran membesar dari tengah (pembuka, kartun)',
   hitam: 'muncul pelan dari gelap (pembuka, suasana malam)',
   asap: 'muncul dari kabut putih (gaib, kenangan)',
+  mundur: 'video diputar mundur seperti kaset dengan tulisan BEBERAPA SAAT SEBELUMNYA (sesudah cuplikan pembuka)',
 } as const;
 export type Transisi = keyof typeof TRANSISI;
 
@@ -101,3 +102,40 @@ export function saatBatu(k: number, n: number, lama: number) {
   const mulai = 0.35, akhir = Math.max(mulai + 0.4, lama - 0.7);
   return mulai + Math.pow((k + 0.5) / Math.max(1, n), 0.62) * (akhir - mulai);
 }
+
+// ── Editing gaya baru (Kumpul Arwah): panel ilustrasi 2D, hitung mundur, cap, freeze-frame, kilas mundur ──
+// Waktu-waktu di bawah dipakai bersama oleh gambar (src/rekam-panel.ts) dan efek suara (rekam/musik.mjs).
+
+/** Gaya panel ilustrasi 2D layar penuh: kapur = papan tulis (gambar tergambar sendiri), kelir = layar wayang kulit, komik = panel komik. */
+export const GAYA_PANEL = ['kapur', 'kelir', 'komik'] as const;
+export type GayaPanel = typeof GAYA_PANEL[number];
+/** Gerak gambar di panel: masuk = muncul biasa; sisanya terjadi di tengah adegan (lihat saatAksiPanel). */
+export const GERAK_PANEL = {
+  masuk: 'muncul biasa',
+  goyang: 'bergoyang terus (gelisah, lucu)',
+  lompat: 'melompat-lompat (senang, heboh)',
+  serang: 'menerjang ke tengah (bertarung, menyerang)',
+  hilang: 'lenyap jadi asap (menghilang, dikutuk, mati)',
+  jatuh: 'roboh jatuh (kalah, tumbang)',
+  besar: 'membesar pelan (makin kuat, raksasa, gunung tumbuh)',
+} as const;
+export type GerakPanel = keyof typeof GERAK_PANEL;
+/** Latar panel. kelir: siluet bayangan di layar; komik: warna latar. */
+export const LATAR_KELIR = ['kosong', 'gunungan', 'gunung', 'gunung_api', 'istana', 'hutan', 'laut', 'danau', 'rumah'] as const;
+export const LATAR_KOMIK = { malam: ['#2b2453', '#463a86'], kamar: ['#5a3d7a', '#8a63b5'], hutan: ['#1f4d3a', '#2f7a56'], kuburan: ['#3a3f52', '#5d6680'], kota: ['#1e3d6b', '#2f63a8'], siang: ['#ffb84d', '#ffd98a'] } as const;
+export type LatarKomik = keyof typeof LATAR_KOMIK;
+
+export const PANEL_BUKA = 0.45;
+/** Detik (sejak adegan mulai) gambar ke-k dari n muncul di panel. */
+export const saatPanel = (k: number, n: number, detik: number) => PANEL_BUKA + 0.15 + k * Math.min(1.1, Math.max(0.55, (detik - 1.8) / Math.max(1, n)));
+/** Detik gerak tengah adegan (serang, hilang, jatuh) untuk gambar ke-k. */
+export const saatAksiPanel = (k: number, n: number, detik: number) => Math.max(saatPanel(k, n, detik) + 0.9, detik * 0.62);
+/** Lama gambar kapur tergambar. */
+export const LAMA_KAPUR = 0.9;
+
+/** Tiga ketukan hitung mundur 3-2-1. */
+export const saatHitung = (detik: number) => [0, 1, 2].map(k => 0.3 + k * Math.max(0.65, (detik - 0.8) / 3));
+export const SAAT_CAP = 0.35;
+/** Freeze-frame lucu di 1,6 detik terakhir adegan. */
+export const LAMA_BEKU = 1.6;
+export const saatBeku = (detik: number) => Math.max(0.4, detik - LAMA_BEKU);

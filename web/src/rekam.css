@@ -210,3 +210,112 @@ body.mode-sampul #rekam-gambar, body.mode-sampul #rekam-panah, body.mode-sampul 
 #rekam-bingkai small { display: block; font: 500 11px/1.3 ui-monospace, Menlo, monospace; color: #7a6f86; letter-spacing: 0.5px; text-transform: uppercase; }
 body.rekam.ada-bingkai #rekam-teks { top: 74%; }
 body.rekam.ada-bingkai #rekam-ucap { top: calc(76% - 58px); }
+
+/* ── Panel ilustrasi 2D layar penuh (Kumpul Arwah). Gambar 3D (#map) mengecil ke bubble di atasnya. ── */
+body.rekam.ada-panel #map { z-index: 3; }
+#rekam-panel { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+#rekam-panel[hidden], #rekam-bubble[hidden], #rekam-hitung[hidden], #rekam-cap[hidden], #rekam-beku[hidden], #rekam-mundur[hidden] { display: none; }
+#rekam-panel .kotak { position: absolute; left: 14px; right: 14px; top: 12.5%; height: 47%; overflow: hidden; transform-origin: 50% 50%; }
+#rekam-panel .isi { position: absolute; inset: 0; }
+#rekam-panel figure { position: absolute; margin: 0; bottom: 13%; width: 46%; left: 27%; text-align: center; transform-origin: 50% 90%; }
+#rekam-panel figure.n2.k0 { left: 3%; } #rekam-panel figure.n2.k1 { left: 51%; }
+#rekam-panel figure.n3 { width: 34%; } #rekam-panel figure.n3.k0 { left: 0%; } #rekam-panel figure.n3.k1 { left: 33%; bottom: 17%; } #rekam-panel figure.n3.k2 { left: 66%; }
+#rekam-panel figure svg { width: 100%; display: block; }
+#rekam-panel figcaption { display: inline-block; margin-top: -4px; padding: 3px 10px 1px; font: 400 16px/1.1 var(--judul); letter-spacing: 0.5px; border-radius: 8px; }
+#rekam-panel .judul { position: absolute; z-index: 2; left: 14px; right: 14px; top: 12px; text-align: center; opacity: 0; }
+#rekam-panel .ket { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: 10px; text-align: center; opacity: 0; font: 700 16px/1.25 var(--huruf); }
+#rekam-panel em { font-style: normal; }
+
+/* kapur: papan tulis hijau berbingkai kayu di dinding kelas gelap */
+#rekam-panel.panel-kapur { background: radial-gradient(ellipse at 50% 35%, #2b2235, #120c19 75%); }
+.panel-kapur .kotak { background: radial-gradient(ellipse at 30% 20%, rgba(255,255,255,0.08), transparent 45%), radial-gradient(ellipse at 75% 80%, rgba(255,255,255,0.06), transparent 40%), #1f4434;
+  border: 11px solid #8a5a2e; border-radius: 6px; box-shadow: inset 0 0 0 3px #5c3a1c, inset 0 0 40px rgba(0,0,0,0.45), 0 14px 30px rgba(0,0,0,0.6); }
+.panel-kapur .judul { font: 700 27px/1.15 var(--huruf); color: #f3f1e4; filter: url(#kasar-kapur); text-shadow: 0 0 6px rgba(255,255,255,0.25); }
+.panel-kapur .judul em { color: #ffe27a; text-decoration: underline 3px wavy rgba(255, 226, 122, 0.8); }
+.panel-kapur figure svg { filter: url(#kasar-kapur) saturate(0.75) drop-shadow(0 0 4px rgba(255,255,255,0.2)); }
+.panel-kapur figure svg * { stroke-width: 4.5px; }
+.panel-kapur figcaption { color: #ffe27a; font-family: var(--huruf); font-weight: 700; filter: url(#kasar-kapur); }
+.panel-kapur .ket { color: #e8f3ea; filter: url(#kasar-kapur); }
+.panel-kapur .ket em { color: #ff9db0; }
+
+/* kelir: layar wayang kulit disinari blencong, gawang merah di atas, batang pisang di bawah */
+#rekam-panel.panel-kelir { background: #07040a; }
+.panel-kelir .kotak { background: radial-gradient(ellipse 75% 65% at 50% 52%, #fff4d6 0%, #f6d79a 45%, #c98a3c 85%, #6e3f16 100%); border-radius: 4px; box-shadow: 0 0 60px rgba(255, 190, 90, 0.35); }
+.panel-kelir .cahaya { position: absolute; inset: 0; background: radial-gradient(circle at 50% 30%, rgba(255,255,255,0.35), transparent 40%); mix-blend-mode: soft-light; }
+.panel-kelir .latar { position: absolute; left: 6%; right: 6%; top: 10%; bottom: 8%; display: grid; place-items: center; opacity: 0.22; filter: brightness(0) blur(1.5px); }
+.panel-kelir .latar svg { width: 92%; height: 100%; }
+.panel-kelir .gawang { position: absolute; left: 0; right: 0; top: 0; height: 18px; background: repeating-linear-gradient(90deg, #7a1f1f 0 14px, #8f2a24 14px 28px); border-bottom: 4px solid #d4a640; }
+.panel-kelir .gedebog { position: absolute; left: -4px; right: -4px; bottom: 0; height: 13%; background: linear-gradient(#9b7a45, #6b5128 60%, #4e3a1b); border-top: 3px solid #c3a46a; border-radius: 10px 10px 0 0; }
+.panel-kelir figure { bottom: 6%; }
+.panel-kelir figure .gbr { filter: drop-shadow(16px 10px 7px rgba(40, 20, 0, 0.5)); }
+.panel-kelir figure.balik .gbr { transform: scaleX(-1); }
+.panel-kelir figcaption { position: relative; z-index: 2; background: #2a160b; color: #f6d79a; border: 2px solid #d4a640; }
+.panel-kelir .judul { top: 26px; font: 400 24px/1.1 var(--judul); color: #4a230d; letter-spacing: 1px; }
+.panel-kelir .judul em { color: #a3271c; }
+.panel-kelir .ket { bottom: 15%; color: #3b1f0c; font-size: 15px; }
+.panel-kelir .ket em { color: #a3271c; }
+
+/* komik: panel miring berwarna, titik-titik raster, garis kecepatan, kotak judul kuning */
+#rekam-panel.panel-komik { background: radial-gradient(circle, rgba(255,255,255,0.06) 1.5px, transparent 2px) 0 0 / 14px 14px, #1a1226; }
+.panel-komik .kotak { background: radial-gradient(circle, rgba(255,255,255,0.13) 2px, transparent 2.6px) 0 0 / 12px 12px, linear-gradient(160deg, var(--w2), var(--w1));
+  border: 6px solid #140b1f; border-radius: 4px; box-shadow: 8px 10px 0 #140b1f; }
+.panel-komik .garis-cepat { position: absolute; inset: -30%; background: repeating-conic-gradient(from 0deg at 50% 60%, rgba(255,255,255,0.12) 0 3deg, transparent 3deg 12deg); }
+.panel-komik .judul { left: 10px; right: auto; top: 10px; max-width: 86%; text-align: left; padding: 6px 12px 3px; background: #ffe066; border: 4px solid #140b1f; box-shadow: 4px 4px 0 #140b1f; font: 400 21px/1.1 var(--judul); color: #140b1f; transform-origin: 0 0; }
+.panel-komik .judul em { color: #e63946; }
+.panel-komik figure svg { filter: drop-shadow(5px 6px 0 rgba(20, 11, 31, 0.75)); }
+.panel-komik figcaption { background: #fff; color: #140b1f; border: 3px solid #140b1f; box-shadow: 3px 3px 0 #140b1f; }
+.panel-komik .ket { left: auto; right: 10px; max-width: 80%; bottom: 10px; text-align: right; padding: 5px 10px; background: #fff; color: #140b1f; border: 3px solid #140b1f; box-shadow: 4px 4px 0 #140b1f; font-size: 15px; }
+.panel-komik .ket em { color: #e63946; }
+
+/* bubble tokoh di pojok kiri bawah panel (gambar 3D dipotong bulat oleh rekam.ts di bawahnya) */
+#rekam-bubble { position: fixed; z-index: 4; left: calc(20vw - 15vw); top: calc(64vh - 15vw); width: 30vw; height: 30vw; pointer-events: none; opacity: 0; }
+#rekam-bubble i { position: absolute; inset: -5px; border-radius: 50%; border: 5px solid #fff; box-shadow: 0 0 0 4px #140b1f, 0 8px 18px rgba(0,0,0,0.5); }
+#rekam-bubble.bicara i { border-color: #7affd0; box-shadow: 0 0 0 4px #140b1f, 0 0 22px rgba(122, 255, 208, 0.7); }
+#rekam-bubble b { position: absolute; left: 50%; bottom: -16px; transform: translateX(-50%); white-space: nowrap; padding: 3px 10px 1px; font: 400 14px var(--judul); letter-spacing: 0.5px;
+  color: #140b1f; background: #ffe066; border: 3px solid #140b1f; border-radius: 999px; }
+
+/* subtitle karaoke narasi */
+#rekam-karaoke { position: fixed; z-index: 41; left: 18px; right: 18px; top: 67%; text-align: center; pointer-events: none; opacity: 0;
+  font: 400 33px/1.15 var(--judul); letter-spacing: 0.6px; color: #fff; -webkit-text-stroke: 8px #140b1f; paint-order: stroke fill;
+  filter: drop-shadow(0 4px 0 rgba(20, 11, 31, 0.9)); }
+body.ada-panel #rekam-karaoke { top: 74.5%; left: 34%; right: 10px; text-align: left; font-size: 30px; }
+#rekam-karaoke .potong[hidden] { display: none; }
+#rekam-karaoke .kata { display: inline-block; margin: 0 0.14em; transform-origin: 50% 85%; }
+#rekam-karaoke .kata.kini { color: #ffe066; }
+#rekam-karaoke .kata.kunci { color: #7affd0; }
+#rekam-karaoke .kata.kunci.kini { color: #ff8fab; }
+
+/* label podcast: nama yang bicara dan gelombang suara */
+#rekam-narator.podcast { width: 230px; margin-left: -115px; background: #140b1f; color: #fff; box-shadow: 0 0 0 3px #ff5d73, 0 0 18px rgba(255, 93, 115, 0.45); }
+#rekam-narator .gel { display: inline-flex; gap: 3px; align-items: center; height: 16px; margin-left: 8px; vertical-align: -2px; }
+#rekam-narator .gel i { display: block; width: 4px; border-radius: 2px; background: #7affd0; }
+
+/* hitung mundur 3-2-1 */
+#rekam-hitung { position: fixed; z-index: 43; left: 50%; top: 36%; width: 190px; margin-left: -95px; text-align: center; pointer-events: none; opacity: 0; }
+#rekam-hitung svg { width: 190px; height: 190px; transform: rotate(-90deg); filter: drop-shadow(0 6px 0 #140b1f); }
+#rekam-hitung circle { fill: none; stroke-width: 10; }
+#rekam-hitung circle.dasar { fill: rgba(20, 11, 31, 0.78); stroke: #140b1f; stroke-width: 14; }
+#rekam-hitung circle.jalan { stroke: #ffe066; stroke-dasharray: 1 1; stroke-linecap: round; }
+#rekam-hitung b { position: absolute; left: 0; right: 0; top: 34px; font: 400 104px/1 var(--judul); color: #fff; -webkit-text-stroke: 8px #140b1f; paint-order: stroke fill; }
+#rekam-hitung span { display: inline-block; margin-top: 10px; padding: 5px 14px 2px; font: 400 22px var(--judul); letter-spacing: 1px; color: #140b1f; background: #7affd0; border: 4px solid #140b1f; border-radius: 12px; transform: rotate(-3deg); }
+
+/* cap MITOS / FAKTA */
+#rekam-cap { position: fixed; z-index: 43; left: 50%; top: 24%; width: 300px; margin-left: -150px; text-align: center; pointer-events: none; opacity: 0;
+  padding: 10px 0 4px; font: 400 66px/1 var(--judul); letter-spacing: 3px; border: 9px solid; border-radius: 18px; background: rgba(255,255,255,0.12); }
+#rekam-cap.cap-mitos { color: #ff4d6d; border-color: #ff4d6d; text-shadow: 0 0 18px rgba(255, 77, 109, 0.6); box-shadow: 0 0 30px rgba(255, 77, 109, 0.45); }
+#rekam-cap.cap-fakta { color: #3ddc97; border-color: #3ddc97; text-shadow: 0 0 18px rgba(61, 220, 151, 0.6); box-shadow: 0 0 30px rgba(61, 220, 151, 0.45); }
+
+/* freeze-frame lucu */
+#rekam-beku { position: fixed; inset: 0; z-index: 47; pointer-events: none; opacity: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 34%;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.45)); }
+#rekam-beku b { max-width: 88%; padding: 8px 16px 4px; text-align: center; font: 400 30px/1.1 var(--judul); letter-spacing: 1px; color: #fff; background: #e63946;
+  border: 5px solid #140b1f; box-shadow: 6px 6px 0 #140b1f; }
+
+/* kilas mundur sesudah cuplikan pembuka */
+#rekam-mundur { position: fixed; z-index: 47; left: 0; right: 0; top: 42%; text-align: center; pointer-events: none; opacity: 0;
+  font: 400 30px/1.15 var(--judul); letter-spacing: 1px; color: #fff; -webkit-text-stroke: 7px #140b1f; paint-order: stroke fill; }
+#rekam-mundur i { display: block; margin-bottom: 6px; }
+#rekam-mundur.kedip i { opacity: 0.35; }
+#rekam-teks.besar.atas { top: 15%; }
+.panel-komik figure { bottom: 21%; }
+.panel-komik figure.n3.k1 { bottom: 25%; }
