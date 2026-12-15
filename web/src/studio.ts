@@ -12,11 +12,12 @@ import type { DesaScene } from './scene';
 /** Jadwal syuting: Senin sampai Sabtu malam, jam 20.00–22.00 WIB (Minggu libur). */
 export const SYUTING = { hari: [1, 2, 3, 4, 5, 6], mulai: 20, selesai: 22 };
 /** Link channel YouTube Kumpul Arwah. Kosong = channel belum tayang (tombolnya bertuliskan "segera"). */
-export const YOUTUBE_KUMPUL_ARWAH = '';
+export const YOUTUBE_KUMPUL_ARWAH = 'https://www.youtube.com/@kumpularwah';
 /** Tiga segmen acara, untuk halaman info studio. */
 export const SEGMEN = [
   { ikon: '🔥', nama: 'Dongeng Mbah', ket: 'Mbah bercerita di depan api unggun: legenda, kisah tempat angker, cerita rakyat.' },
   { ikon: '❓', nama: 'Mitos atau Fakta?', ket: 'Kuis cepat dengan Ocong. Tebak dulu, baru Mbah jelaskan.' },
+  { ikon: '🎙', nama: 'Kumpul Arwah Podcast', ket: 'Mbah ngobrol santai dengan tamu hantu tentang fakta unik sehari-hari.' },
   { ikon: '📜', nama: 'Kelas Malam Mbah', ket: 'Fakta sains dan sejarah di balik hal-hal seram, di papan tulis.' },
 ];
 
