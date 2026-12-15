@@ -176,13 +176,17 @@ export async function siapkanSuara(rencana, folder) {
   }
   // satu adegan bisa berisi narasi Mbah lalu ucapan tokoh: ucapan dimulai setelah narasi selesai
   const lalu = {};
-  return baris.map(b => {
+  const hasil = baris.map(b => {
     const detik = lama(b.berkas);
     const a = rencana.adegan[b.adegan];
     const mulai = b.ucap ? (lalu[b.adegan] ?? 0) + (a.ucap.jeda ?? jedaMulai) : jedaMulai;
     lalu[b.adegan] = mulai + detik;
     a.detik = Math.max(a.detik, Math.round((mulai + detik + jedaAkhir) * 10) / 10);
     if (b.ucap) { a.ucap.jeda = Math.round(mulai * 100) / 100; a.ucap.lama = Math.round(detik * 100) / 100; } // teks dialog muncul bersama suaranya
+    else { a.suaraMulai = Math.round(mulai * 100) / 100; a.suaraLama = Math.round(detik * 100) / 100; } // subtitle karaoke mengikuti narasi
     return { adegan: b.adegan, berkas: b.berkas, detik, mulai };
   });
+  // freeze-frame lucu (kolom beku) ditaruh sesudah semua suara adegan itu selesai
+  rencana.adegan.forEach(a => { if (a.beku && a.gaya !== 'akhir' && hasil.some(h => rencana.adegan[h.adegan] === a)) a.detik = Math.round((a.detik + 1.6) * 10) / 10; });
+  return hasil;
 }

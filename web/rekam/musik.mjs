@@ -2,7 +2,7 @@
 // Isinya: dengung rendah, angin, kotak musik yang agak sumbang (seram tapi lucu),
 // "wuss" tiap pergantian adegan, hentakan saat Pak Bono ditakuti, dan lonceng di akhir.
 import { writeFileSync } from 'node:fs';
-import { saatBatu, BATU_MAKS } from '../src/rekam-pilihan.ts';
+import { saatBatu, BATU_MAKS, saatPanel, saatAksiPanel, saatHitung, saatBeku, SAAT_CAP, LAMA_KAPUR } from '../src/rekam-pilihan.ts';
 
 const SR = 44100;
 
@@ -117,7 +117,41 @@ export function buatMusik(rencana, berkas) {
       bunyi(awal[j] + 0.9, 1.2, 55, 0.35, 'hentak', 1);
     }
     if (a.gaya === 'akhir') for (const [d, f] of [[0, 523], [0.35, 659], [0.7, 784]]) bunyi(awal[j] + d, 2.5, f, 0.12, 'lonceng', 1);
+    if (a.gaya !== 'akhir') efekBaru(a, awal[j], rencana.adegan[j - 1]);
   });
+
+  // Efek suara editing gaya baru (lihat src/rekam-panel.ts): panel 2D, hitung mundur, cap, freeze-frame, kilas mundur
+  function efekBaru(a, t0, lalu) {
+    const p = a.panel, isi = p?.isi?.slice(0, 3) ?? [];
+    if (isi.length) {
+      const n = isi.length, baru = !lalu?.panel?.isi?.length;
+      if (p.gaya === 'kelir') {
+        if (baru) bunyi(t0 + 0.1, 3, 98, 0.22, 'lonceng', 1); // gong: layar wayang dibuka
+        isi.forEach((g, k) => { const d = t0 + saatPanel(k, n, a.detik); for (const e of [0, 0.14, 0.28]) bunyi(d + e, 0.18, 1150, 0.16, 'kayu', k % 2 ? 0.7 : 1.3); }); // keprak dalang
+      } else if (p.gaya === 'kapur') {
+        if (baru) wuss(t0, 0.45);
+        isi.forEach((g, k) => { const d = t0 + saatPanel(k, n, a.detik); for (let e = 0; e < LAMA_KAPUR; e += 0.16) desis(d + e, 0.11, 0.09, 0.15); }); // kapur menggores
+      } else {
+        if (baru) { wuss(t0 - 0.05, 0.4); bunyi(t0 + 0.2, 0.35, 180, 0.2, 'hentak', 1); }
+        isi.forEach((g, k) => { const d = t0 + saatPanel(k, n, a.detik); bunyi(d, 0.25, 620 + k * 160, 0.09, 'lonceng', k % 2 ? 0.7 : 1.3); bunyi(d, 0.18, 240, 0.12, 'kayu', 1); }); // pop
+      }
+      isi.forEach((g, k) => {
+        const d = t0 + saatAksiPanel(k, n, a.detik);
+        if (g.gerak === 'serang') { wuss(d - 0.15, 0.35); bunyi(d + 0.18, 0.6, 65, 0.4, 'hentak', 1); for (const e of [0, 0.1]) bunyi(d + 0.18 + e, 0.15, 1300, 0.18, 'kayu', 1); }
+        else if (g.gerak === 'hilang') { desis(d, 0.8, 0.12, 0.6); bunyi(d, 1.2, 1568, 0.04, 'lonceng', 1); }
+        else if (g.gerak === 'jatuh') { wuss(d - 0.1, 0.3); bunyi(d + 0.35, 0.8, 55, 0.4, 'hentak', 1); }
+      });
+    }
+    if (a.hitung) { const s = saatHitung(a.detik); s.forEach(d => bunyi(t0 + d, 0.22, 1760, 0.1, 'kayu', 1)); bunyi(t0 + s[2] + (s[1] - s[0]), 0.9, 988, 0.09, 'lonceng', 1); }
+    if (a.cap) {
+      const d = t0 + SAAT_CAP + 0.2;
+      bunyi(d, 0.7, 60, 0.5, 'hentak', 1);
+      if (a.cap === 'fakta') for (const [e, f] of [[0.05, 1319], [0.2, 1760]]) bunyi(d + e, 1.2, f, 0.09, 'lonceng', 1);
+      else bunyi(d + 0.05, 0.6, 110, 0.12, 'gergaji', 1); // bunyi salah: buzzer rendah
+    }
+    if (a.beku) { const d = t0 + saatBeku(a.detik); kresek(d, 0.25); for (let k = 0; k < 6; k++) bunyi(d + k * 0.035, 0.05, 900 - k * 110, 0.06, 'gergaji', 1); } // goresan piringan hitam
+    if (a.transisi === 'mundur') for (let k = 0; k < 16; k++) bunyi(t0 + k * 0.06, 0.07, 1400 - (k % 4) * 260, 0.035, 'gergaji', k % 2 ? 0.7 : 1.3); // kaset diputar mundur
+  }
 
   function bunyi(mulai, lama, f, kuat, jenis, kiri) {
     const a = Math.floor(mulai * SR), m = Math.min(n, a + Math.floor(lama * SR));
