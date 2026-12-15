@@ -72,6 +72,8 @@ jobs:
           PEMILIK_TELEGRAM: ${{ secrets.PEMILIK_TELEGRAM }}
         run: |
           if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$PEMILIK_TELEGRAM" ]; then echo "Secret Telegram belum diisi, video hanya disimpan di Artifacts."; exit 0; fi
+          # Video channel Kumpul Arwah hanya untuk YouTube: cukup versi YouTube-nya (langkah berikut)
+          if jq -e '.akun == "Kumpul Arwah" and (.youtube | type == "object")' "rekam/rencana/$VIDEO.json" > /dev/null; then echo "Video Kumpul Arwah: dikirim sebagai paket YouTube."; exit 0; fi
           JUDUL=$(jq -r '.judul' "rekam/rencana/$VIDEO.json")
           CAPTION=$(jq -r '.caption // ""' "rekam/rencana/$VIDEO.json")
           TEKS=$(printf '🎬 Video siap: %s\n\nCaption:\n%s' "$JUDUL" "$CAPTION" | cut -c1-1000)
@@ -97,6 +99,64 @@ jobs:
               -F "photo=@rekam/hasil/$VIDEO-sampul.jpg" > /dev/null || echo "Thumbnail gagal dikirim ke Telegram."
           fi
           echo "Terkirim ke Telegram."
+      - name: Paket YouTube ke Telegram
+        # Video yang frame pertamanya thumbnail (dipilih sebagai sampul saat upload YouTube Shorts dari HP),
+        # berkas thumbnail, lalu judul, deskripsi, dan tag yang tinggal disalin. Diunggah manual oleh Juru Kunci.
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          PEMILIK_TELEGRAM: ${{ secrets.PEMILIK_TELEGRAM }}
+        run: |
+          RENCANA="rekam/rencana/$VIDEO.json"
+          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$PEMILIK_TELEGRAM" ]; then exit 0; fi
+          if ! jq -e '.youtube | type == "object"' "$RENCANA" > /dev/null; then echo "Rencana tanpa paket YouTube."; exit 0; fi
+          BERKAS="rekam/hasil/$VIDEO.mp4"; YT="rekam/hasil/$VIDEO-youtube.mp4"; SAMPUL="rekam/hasil/$VIDEO-sampul.jpg"
+          LEBAR=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$BERKAS")
+          TINGGI=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$BERKAS")
+          if [ -f "$SAMPUL" ] && ffprobe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 "$BERKAS" | grep -q .; then
+            # 0,1 detik thumbnail di depan video (tanpa suara), lalu videonya utuh
+            ffmpeg -loglevel error -y -loop 1 -framerate 30 -t 0.1 -i "$SAMPUL" -f lavfi -t 0.1 -i anullsrc=r=48000:cl=stereo -i "$BERKAS" \
+              -filter_complex "[0:v]scale=$LEBAR:$TINGGI:force_original_aspect_ratio=increase,crop=$LEBAR:$TINGGI,setsar=1,fps=30,format=yuv420p[s];[2:v]scale=$LEBAR:$TINGGI,setsar=1,fps=30,format=yuv420p[v];[2:a]aresample=48000,aformat=channel_layouts=stereo[a];[s][1:a][v][a]concat=n=2:v=1:a=1[ov][oa]" \
+              -map "[ov]" -map "[oa]" -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 160k -movflags +faststart "$YT" \
+              || { echo "Gagal menempel thumbnail, kirim video biasa."; cp "$BERKAS" "$YT"; }
+          else
+            cp "$BERKAS" "$YT"
+          fi
+          LAMA=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$YT" | cut -d. -f1)
+          ffmpeg -loglevel error -y -i "$YT" -frames:v 1 -vf scale=180:320 sampul-yt.jpg
+          AKUN=$(jq -r 'if .akun == "Kumpul Arwah" then "@kumpularwah" else "YouTube Desa Angker" end' "$RENCANA")
+          curl -sS --fail-with-body "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendVideo" \
+            --form-string "chat_id=$PEMILIK_TELEGRAM" \
+            --form-string "caption=📺 Video untuk YouTube Shorts ($AKUN). Frame pertamanya = thumbnail: saat upload, pilih sampul paling awal." \
+            --form-string "supports_streaming=true" \
+            --form-string "width=$LEBAR" \
+            --form-string "height=$TINGGI" \
+            --form-string "duration=$LAMA" \
+            -F "thumbnail=@sampul-yt.jpg" \
+            -F "video=@$YT" > /dev/null
+          if [ -f "$SAMPUL" ]; then
+            # dikirim sebagai berkas supaya kualitasnya utuh (untuk "Ubah thumbnail" di YouTube Studio)
+            curl -sS --fail-with-body "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendDocument" \
+              --form-string "chat_id=$PEMILIK_TELEGRAM" \
+              --form-string "caption=🖼️ Berkas thumbnail YouTube" \
+              -F "document=@$SAMPUL;filename=thumbnail-$VIDEO.jpg" > /dev/null || echo "Thumbnail gagal dikirim."
+          fi
+          # Judul, deskripsi, dan tag dalam kotak yang bisa disalin sekali ketuk
+          jq -n --slurpfile r "$RENCANA" --arg akun "$AKUN" '$r[0].youtube as $y | {
+            chat_id: env.PEMILIK_TELEGRAM, parse_mode: "HTML", link_preview_options: {is_disabled: true},
+            text: ("📺 <b>Paket YouTube (" + ($akun | @html) + ")</b>\nKetuk kotak untuk menyalin.\n\n<b>Judul:</b>\n<code>" + ($y.judul | @html)
+              + "</code>\n\n<b>Deskripsi:</b>\n<pre>" + ($y.deskripsi | @html) + "</pre>\n\n<b>Tag:</b>\n<code>" + (($y.tag // []) | join(", ") | @html) + "</code>")
+          }' | curl -sS --fail-with-body -X POST -H "Content-Type: application/json" --data-binary @- \
+            "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendMessage" > /dev/null
+          echo "Paket YouTube terkirim ke Telegram."
+      - name: Simpan video YouTube
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: ${{ env.VIDEO }}-youtube
+          path: web/rekam/hasil/${{ env.VIDEO }}-youtube.mp4
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Unggah ke penyimpanan dan kabari bot
         if: github.event_name == 'repository_dispatch' && github.event.client_payload.unggah
         run: |
