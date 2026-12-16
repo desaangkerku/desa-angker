@@ -268,7 +268,7 @@ body.rekam.ada-panel #map { z-index: 3; }
 .panel-komik .ket em { color: #e63946; }
 
 /* bubble tokoh di pojok kiri bawah panel (gambar 3D dipotong bulat oleh rekam.ts di bawahnya) */
-#rekam-bubble { position: fixed; z-index: 4; left: calc(20vw - 15vw); top: calc(64vh - 15vw); width: 30vw; height: 30vw; pointer-events: none; opacity: 0; }
+#rekam-bubble { position: fixed; z-index: 4; left: calc(20vw - 15vw); top: calc(71vh - 15vw); width: 30vw; height: 30vw; pointer-events: none; opacity: 0; }
 #rekam-bubble i { position: absolute; inset: -5px; border-radius: 50%; border: 5px solid #fff; box-shadow: 0 0 0 4px #140b1f, 0 8px 18px rgba(0,0,0,0.5); }
 #rekam-bubble.bicara i { border-color: #7affd0; box-shadow: 0 0 0 4px #140b1f, 0 0 22px rgba(122, 255, 208, 0.7); }
 #rekam-bubble b { position: absolute; left: 50%; bottom: -16px; transform: translateX(-50%); white-space: nowrap; padding: 3px 10px 1px; font: 400 14px var(--judul); letter-spacing: 0.5px;
@@ -278,7 +278,7 @@ body.rekam.ada-panel #map { z-index: 3; }
 #rekam-karaoke { position: fixed; z-index: 41; left: 18px; right: 18px; top: 67%; text-align: center; pointer-events: none; opacity: 0;
   font: 400 33px/1.15 var(--judul); letter-spacing: 0.6px; color: #fff; -webkit-text-stroke: 8px #140b1f; paint-order: stroke fill;
   filter: drop-shadow(0 4px 0 rgba(20, 11, 31, 0.9)); }
-body.ada-panel #rekam-karaoke { top: 74.5%; left: 34%; right: 10px; text-align: left; font-size: 30px; }
+body.ada-panel #rekam-karaoke { top: 68.5%; left: 34%; right: 10px; text-align: left; font-size: 30px; }
 #rekam-karaoke .potong[hidden] { display: none; }
 #rekam-karaoke .kata { display: inline-block; margin: 0 0.14em; transform-origin: 50% 85%; }
 #rekam-karaoke .kata.kini { color: #ffe066; }
@@ -291,6 +291,7 @@ body.ada-panel #rekam-karaoke { top: 74.5%; left: 34%; right: 10px; text-align: 
 #rekam-narator .gel i { display: block; width: 4px; border-radius: 2px; background: #7affd0; }
 
 /* hitung mundur 3-2-1 */
+body.ada-hitung #rekam-ucap { top: 69%; }
 #rekam-hitung { position: fixed; z-index: 43; left: 50%; top: 36%; width: 190px; margin-left: -95px; text-align: center; pointer-events: none; opacity: 0; }
 #rekam-hitung svg { width: 190px; height: 190px; transform: rotate(-90deg); filter: drop-shadow(0 6px 0 #140b1f); }
 #rekam-hitung circle { fill: none; stroke-width: 10; }
@@ -319,3 +320,19 @@ body.ada-panel #rekam-karaoke { top: 74.5%; left: 34%; right: 10px; text-align: 
 #rekam-teks.besar.atas { top: 15%; }
 .panel-komik figure { bottom: 21%; }
 .panel-komik figure.n3.k1 { bottom: 25%; }
+
+/* Kartu komentar penonton (video balasan komentar): balon ucapan bergaya Kumpul Arwah, bukan tangkapan layar */
+#rekam-komentar { position: fixed; z-index: 44; left: 20px; right: 20px; top: 7%; pointer-events: none; opacity: 0; transform-origin: 25% 0; }
+#rekam-komentar[hidden] { display: none; }
+#rekam-komentar > span { position: relative; z-index: 1; display: inline-block; margin: 0 0 -12px 14px; padding: 4px 14px; border-radius: 999px; background: #ffd23f; color: #140b1f;
+  font: 700 14px/1.2 var(--judul); letter-spacing: .5px; text-transform: uppercase; box-shadow: 0 0 0 3px #140b1f; transform: rotate(-3deg); }
+#rekam-komentar > div { position: relative; display: flex; gap: 12px; align-items: center; padding: 18px 16px 14px; border-radius: 22px;
+  background: linear-gradient(160deg, #3b2160, #22133a); color: #fff; box-shadow: 0 0 0 3px #7affd0, 0 0 0 6px #140b1f, 0 10px 24px rgba(0,0,0,.5); }
+#rekam-komentar > div::after { content: ''; position: absolute; left: 34px; bottom: -15px; border: 9px solid transparent; border-top: 12px solid #7affd0; }
+#rekam-komentar i { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #7affd0; color: #140b1f; font: 700 20px/40px var(--judul); text-align: center; font-style: normal;
+  box-shadow: 0 0 0 3px #140b1f; }
+#rekam-komentar b { display: block; font: 700 14px/1.2 var(--judul); color: #7affd0; margin-bottom: 4px; }
+#rekam-komentar p { margin: 0; font: 600 16px/1.3 var(--huruf); }
+#rekam-komentar.akhir { top: auto; bottom: 10%; z-index: 51; }
+#rekam-komentar.akhir > span { background: #7affd0; }
+body.mode-sampul #rekam-komentar { display: none; }

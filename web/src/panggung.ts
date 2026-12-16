@@ -344,8 +344,8 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
       if (x.aksi === 'menakuti') { // meloncat dari samping (atau dari jemuran) ke depan tokoh lain
         const korban = berdiri.find(y => y.siapa !== x.siapa);
         a.dari.copy(lokasi === 'jemuran' ? gulingPos.clone().setY(0) : tempatnya.clone().addScaledVector(kanan, sisi * 2.5));
-        // mendarat tepat di samping depan korban
-        if (korban) a.ke.copy(aktorTujuan(korban.siapa, berdiri, di, maju)).addScaledVector(kanan, sisi * 1.3).addScaledVector(depan, 0.5);
+        // mendarat di samping agak belakang korban: saat menoleh ke korban, wajahnya tetap menghadap kamera
+        if (korban) a.ke.copy(aktorTujuan(korban.siapa, berdiri, di, maju)).addScaledVector(kanan, sisi * 1.3).addScaledVector(depan, -0.7);
       }
       a.dari.y = a.ke.y = 0;
     });
@@ -952,6 +952,8 @@ export function buatPanggung(p: Pemeran, peta?: { rintangan: { x: number; z: num
     const a = aktor[s];
     if (s === 'ocong' && nyamar && !a.tampil) return jemuran.group.rotation.y;
     if (rebahan(s)) return LOKASI.kamar.depan; // wajahnya menghadap ke atas: kamera dari depan set
+    // yang menakuti menoleh ke korbannya (lihatKe di aksi menakuti): wajahnya ke arah korban, bukan ke arah semula
+    if (a.aksi === 'menakuti' && a.lihat) return sudutKe(a.ke, a.lihat);
     return a.dari.distanceTo(a.ke) > 0.5 && a.aksi !== 'menakuti' ? sudutKe(a.dari, a.ke) : a.hadap;
   };
   /** Properti video yang bisa menutupi kamera: pohon proyek selama masih tegak. */

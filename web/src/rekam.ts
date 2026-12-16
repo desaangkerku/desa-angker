@@ -129,6 +129,8 @@ export interface Rencana {
   akun?: string;
   /** narasi tampil sebagai subtitle karaoke kata demi kata (penanda "Mbah Kunci bercerita" tidak dipakai) */
   karaoke?: boolean;
+  /** video balasan komentar penonton: kartu komentar tampil di adegan-adegan awal, dan ucapan terima kasih di layar penutup */
+  komentar?: { nama: string; teks: string; adegan?: number[] };
   adegan: Adegan[];
   caption?: string;
   /** sampul (thumbnail): judul besar 2 sampai 4 kata, emoji, dan adegan yang dipotret (bawaan: adegan hook) */
@@ -422,6 +424,8 @@ const foto = new FotoBeku();
 const teksGerak = new TeksGerak(teksEl);
 const akhirGerak = new TeksGerak(akhirTeks);
 const ucapEl = document.getElementById('rekam-ucap')!;
+const komenEl = document.getElementById('rekam-komentar')!;
+let komenMulai = -1;
 const NAMA: Record<Siapa, string> = { mbah: 'Mbah Kunci', ocong: 'Ocong', bono: 'Pak Bono', tukang: 'Mandor Arwah' };
 
 function pasangWarga(n: number) {
@@ -661,7 +665,9 @@ function mulai(r: Rencana): number {
     // freeze-frame: waktu adegan berhenti (tokoh dan kamera membeku), lapisan tulisan tetap berjalan
     if (a.beku && a.gaya !== 'akhir' && lokalAsli >= saatBeku(a.detik)) { tBeku ??= t; t = tBeku; dt = 0; w = awal[i] + saatBeku(a.detik); } else tBeku = null;
     const lokal = w - awal[i], sisa = a.detik - lokal, p = Math.min(1, lokal / a.detik);
-    const b = BIDIK[a.kamera];
+    // Tokoh yang menakuti melompat mendekat dan membesar: kamera kaget berhenti lebih jauh, supaya badannya tidak memenuhi layar
+    const b = a.kamera === 'kaget' && (a.pemain ?? []).some(x => x.aksi === 'menakuti')
+      ? { ...BIDIK.kaget, jarak: [12, 7.2] as typeof BIDIK.kaget.jarak, tinggi: [0.5, 0.3] as typeof BIDIK.kaget.tinggi } : BIDIK[a.kamera];
     const proyekAwal = i ? proyekAkhir[i - 1] : r.proyek ?? 0, pp = THREE.MathUtils.smoothstep(p, 0.15, 0.85);
     zonaProyek.setWarga(proyekAwal + (proyekAkhir[i] - proyekAwal) * pp);
     const kaget = a.gaya === 'besar' || a.aksi === 'takuti' || a.gerak === 'banting' || a.kamera === 'kaget';
@@ -703,6 +709,17 @@ function mulai(r: Rencana): number {
       panelGerak.isi(adaPanel ? a.panel : undefined, a.detik, adaPanel && panelLalu, fBubble && fBubble !== 'dua' ? fBubble : 'mbah');
       panelLalu = adaPanel;
       document.body.classList.toggle('ada-panel', adaPanel);
+      document.body.classList.toggle('ada-hitung', !!a.hitung);
+      if (r.komentar) {
+        const tampil = a.gaya === 'akhir' || (r.komentar.adegan ?? [0, 1, 2, 3]).includes(i);
+        if (tampil && komenEl.hidden) komenMulai = awal[i];
+        komenEl.hidden = !tampil;
+        komenEl.classList.toggle('akhir', a.gaya === 'akhir');
+        komenEl.querySelector('i')!.textContent = r.komentar.nama.replace(/^@/, '').charAt(0).toUpperCase();
+        komenEl.querySelector('b')!.textContent = '@' + r.komentar.nama.replace(/^@/, '');
+        komenEl.querySelector('p')!.textContent = r.komentar.teks;
+        komenEl.querySelector('span')!.textContent = a.gaya === 'akhir' ? 'Makasih request-nya!' : 'Pertanyaan penonton';
+      }
       const cepatSuara = r.tempo === 'cepat', mulaiSuara = a.suaraMulai ?? (cepatSuara ? 0.12 : 0.3);
       const lamaSuara = a.suaraLama ?? Math.max(0.8, a.detik - mulaiSuara - (cepatSuara ? 0.22 : 0.55) - (a.ucap ? a.ucap.lama ?? 1.8 : 0) - (a.beku ? 1.6 : 0));
       karaoke.isi(r.karaoke && a.gaya !== 'akhir' ? a.suara : undefined, mulaiSuara, lamaSuara, a.kunci);
@@ -853,7 +870,13 @@ function mulai(r: Rencana): number {
     }
     const filterBeku = lapisKuis.gerak(lokalAsli, sisaAsli, t);
     efekLayar.gerak(lokal, sisa, t, [cepat > 0.5 ? `brightness(${(1 + Math.max(0, Math.sin(t * 40)) * 0.12).toFixed(3)}) saturate(1.15)` : '', filterBeku].filter(Boolean).join(' '));
-    karaoke.gerak(lokal, sisa, (!!a.teks && a.gaya !== 'besar') || !ucapEl.hidden || !!a.hitung || tBeku !== null || (a.transisi === 'mundur' && lokal < 1.5));
+    if (!komenEl.hidden) { // kartu komentar meletup masuk lalu sedikit mengambang
+      const k = Math.min(1, Math.max(0, (w - komenMulai) / 0.4));
+      const pantul = k < 1 ? 1.08 - 0.08 * Math.cos(k * Math.PI * 2.5) * (1 - k) : 1;
+      komenEl.style.opacity = String(Math.min(1, k * 2));
+      komenEl.style.transform = `translateY(${(1 - k) * -40 + Math.sin(w * 2) * 2}px) scale(${(0.6 + 0.4 * k) * pantul})`;
+    }
+    karaoke.gerak(lokal, sisa, (!!a.teks && a.gaya !== 'besar') || !ucapEl.hidden || !!a.hitung || (!!a.cap && !!a.teks) || tBeku !== null || (a.transisi === 'mundur' && lokal < 1.5));
     layarHP.gerak(lokal, sisa, a.detik);
     deretHantu.gerak(lokal, sisa, a.detik);
 

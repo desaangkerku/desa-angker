@@ -229,8 +229,9 @@ export async function kirimObrolan(teks: string): Promise<Pesan> {
   obrolanLokal = [...obrolanLokal, p].slice(-50);
   return p;
 }
-/** Pesan yang memanggil Ocong ("ocong", "@ocong", "Ocong!"); kata seperti "kocongan" tidak dihitung. */
-export const memanggilOcong = (teks: string) => /(^|[^a-z])ocong/i.test(teks);
+/** Pesan yang memanggil Ocong ("ocong", "@ocong", "Ocong!", "cong", "Conggg"); kata seperti "kocongan" atau "congkak" tidak dihitung.
+ *  Sama dengan pemeriksaan di database (ocong_ambil). */
+export const memanggilOcong = (teks: string) => /(^|[^a-z])(ocong|cong+([^a-z]|$))/i.test(teks);
 const CADANGAN_OCONG = ['Iya {nama}? Saya lagi lompat-lompat keliling desa nih.', 'Halo {nama}! Makin serem, makin aman ya.', 'Sebentar {nama}, Mbah Kunci nyari sendal lagi. Padahal dipakai.'];
 /** Meminta Ocong menjawab pesan `id`. Null kalau Ocong diam (sibuk, sudah dijawab, atau gagal). */
 export async function panggilOcong(id: number): Promise<Pesan | null> {

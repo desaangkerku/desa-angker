@@ -26,8 +26,8 @@ const aman = (t: string) => t.replace(/[<>&"]/g, '');
 const sorot = (t: string) => aman(t).replace(/\*([^*]+)\*/g, '<em>$1</em>');
 
 /** Ukuran bubble tokoh (piksel layar CSS), dipakai juga rekam.ts untuk memotong gambar 3D. */
-export const bubbleTempat = (W: number, H: number) => ({ x: W * 0.2, y: H * 0.64, r: Math.min(W, H) * 0.15 });
-const NAMA_BUBBLE: Record<string, string> = { mbah: 'Mbah Kunci', ocong: 'Ocong' };
+export const bubbleTempat = (W: number, H: number) => ({ x: W * 0.2, y: H * 0.71, r: Math.min(W, H) * 0.15 });
+const NAMA_BUBBLE: Record<string, string> = { mbah: 'Mbah Kunci', ocong: 'Ocong', bono: 'Pak Bono', tukang: 'Mandor Arwah' };
 
 // Filter kapur (tepi garis kasar seperti kapur di papan), dipasang sekali
 document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute"><filter id="kasar-kapur"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter></svg>`);
