@@ -1,0 +1,46 @@
+# Penjaga konten otomatis: cadangan kalau jadwal pagi di Supabase (pg_cron 'ide-harian') macet.
+#  * 07.20 WIB: membangunkan bot (IDE_HARIAN). Aman: bot hanya membuat video harian sekali sehari,
+#    jadi kalau jadwal Supabase sudah jalan, panggilan ini diabaikan.
+#  * 12.00 WIB: memeriksa apakah hari ini sudah ada video yang direkam. Kalau belum, bot dibangunkan
+#    lagi dan Juru Kunci dikabari lewat Telegram, supaya tidak ada hari yang terlewat tanpa ketahuan.
+name: Penjaga konten
+
+on:
+  schedule:
+    - cron: '20 0 * * *'
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+jobs:
+  jaga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Bangunkan bot (video harian)
+        run: |
+          curl -sS -m 60 -X POST "https://cyqxjpjrdtxpjcjdegau.supabase.co/functions/v1/smart-action" \
+            -H "Content-Type: application/json" -d '{"type":"IDE_HARIAN"}' || true
+          echo
+
+      - name: Periksa rekaman hari ini
+        if: github.event.schedule == '0 5 * * *' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          PEMILIK_TELEGRAM: ${{ secrets.PEMILIK_TELEGRAM }}
+        run: |
+          # hari WIB dimulai 17.00 UTC kemarin
+          mulai=$(date -u -d "$(TZ=Asia/Jakarta date +%F) 00:00 +0700" +%Y-%m-%dT%H:%M:%SZ)
+          jumlah=$(gh api "repos/${{ github.repository }}/actions/workflows/rekam-video.yml/runs?created=%3E%3D$mulai&per_page=20" --jq '[.workflow_runs[] | select(.event=="repository_dispatch")] | length')
+          echo "Rekaman otomatis hari ini: $jumlah"
+          if [ "$jumlah" = "0" ]; then
+            if [ -n "$TELEGRAM_TOKEN" ] && [ -n "$PEMILIK_TELEGRAM" ]; then
+              curl -sS "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendMessage" \
+                --data-urlencode "chat_id=$PEMILIK_TELEGRAM" \
+                --data-urlencode "text=⚠️ Penjaga konten: sampai jam 12.00 WIB belum ada video otomatis yang direkam hari ini. Bot sudah kubangunkan lagi. Kalau 1 jam lagi belum ada video masuk, kasih tahu Claude ya." > /dev/null
+            fi
+            exit 1
+          fi
