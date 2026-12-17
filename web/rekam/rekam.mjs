@@ -45,8 +45,11 @@ const iSampul = Math.min(rencana.adegan.length - 2, Math.max(0, rencana.sampul?.
 const gambarSampul = Math.min(jumlah - 1, Math.round((awalAdegan[iSampul] + Math.min(rencana.adegan[iSampul].detik * 0.55, 1.8)) * FPS));
 const berkasSampul = hasil.replace(/\.mp4$/, '') + '-sampul.jpg';
 
-// Tanggal hari ini menurut WIB, jam diambil dari rencana
-const hari = /^\d{4}-\d{2}-\d{2}$/.test(rencana.tanggal ?? '') ? rencana.tanggal : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+// Tanggal hari ini menurut WIB (selalu tanggal asli, supaya lencana DAY benar), jam diambil dari rencana.
+// rencana.tanggal hanya untuk tempat Ocong ngumpet (dibaca di halaman rekam), bukan untuk jam.
+const hari = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+// Tangkapan layar web tetap memakai tanggal rencana (info event: tanggal contoh, supaya tempat ngumpet malam ini tidak bocor)
+const hariLayar = /^\d{4}-\d{2}-\d{2}$/.test(rencana.tanggal ?? '') ? rencana.tanggal : hari;
 const jam = ((rencana.jam % 24) + 24) % 24;
 const hh = String(Math.floor(jam)).padStart(2, '0'), mm = String(Math.round((jam % 1) * 60)).padStart(2, '0');
 const waktu = new Date(`${hari}T${hh}:${mm}:00+07:00`).getTime();
@@ -62,7 +65,7 @@ try {
   for (const h of new Set(rencana.adegan.map(a => a.layar?.halaman).filter(Boolean))) {
     const hal = await browser.newPage({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 });
     try {
-      await hal.clock.install({ time: new Date(`${hari}T21:00:00+07:00`).getTime() });
+      await hal.clock.install({ time: new Date(`${hariLayar}T21:00:00+07:00`).getTime() });
       await hal.goto(`${alamat}?demo=${encodeURIComponent(h)}`);
       await hal.waitForFunction(() => window.demoSiap === true, null, { timeout: 30_000 });
       layar[h] = `data:image/jpeg;base64,${(await hal.screenshot({ type: 'jpeg', quality: 88 })).toString('base64')}`;
