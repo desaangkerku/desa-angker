@@ -108,7 +108,8 @@ jobs:
         run: |
           RENCANA="rekam/rencana/$VIDEO.json"
           if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$PEMILIK_TELEGRAM" ]; then exit 0; fi
-          if ! jq -e '.youtube | type == "object"' "$RENCANA" > /dev/null; then echo "Rencana tanpa paket YouTube."; exit 0; fi
+          # Hanya video Kumpul Arwah yang dapat paket YouTube; video desa cukup untuk Instagram (permintaan Juru Kunci, 17 Des 2026)
+          if ! jq -e '.akun == "Kumpul Arwah" and (.youtube | type == "object")' "$RENCANA" > /dev/null; then echo "Video Instagram: tanpa paket YouTube."; exit 0; fi
           BERKAS="rekam/hasil/$VIDEO.mp4"; YT="rekam/hasil/$VIDEO-youtube.mp4"; SAMPUL="rekam/hasil/$VIDEO-sampul.jpg"
           LEBAR=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$BERKAS")
           TINGGI=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$BERKAS")
